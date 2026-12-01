@@ -4,7 +4,8 @@ import { Platform } from 'react-native';
 export type ArtProgress = Record<string, string[]>;
 export const FREE_HINTS = 3;
 const PROGRESS_KEY = 'color-by-number-v1';
-const HINTS_KEY = 'color-by-number-hints-v1';
+const LEGACY_HINTS_KEY = 'color-by-number-hints-v1';
+const HINTS_KEY = 'color-by-number-hints-v2';
 
 function readEntries(key: string): [string, unknown][] {
   try {
@@ -38,23 +39,27 @@ export function saveProgress(id: string, regions: string[]) {
   writeRecord(PROGRESS_KEY, { ...loadProgress(), [id]: regions });
 }
 
-function loadHintUses() {
-  return new Map(readEntries(HINTS_KEY).filter((entry): entry is [string, number] => {
-    const count = entry[1];
-    return typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= FREE_HINTS;
-  }));
+function isHintUseCount(count: unknown): count is number {
+  return typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= FREE_HINTS;
 }
 
-export function loadHintsRemaining(id: string) {
-  return FREE_HINTS - (loadHintUses().get(id) ?? 0);
+export function loadHintsRemaining() {
+  const used = readEntries(HINTS_KEY).find(([key]) => key === 'used')?.[1];
+  if (isHintUseCount(used)) return FREE_HINTS - used;
+
+  // Carry forward free hints spent before the balance was shared across drawings.
+  let remaining = FREE_HINTS;
+  for (const [, count] of readEntries(LEGACY_HINTS_KEY)) {
+    if (isHintUseCount(count)) remaining -= count;
+    if (remaining <= 0) return 0;
+  }
+  return remaining;
 }
 
-export function spendDrawingHint(id: string) {
-  const used = loadHintUses();
-  const count = used.get(id) ?? 0;
-  if (count >= FREE_HINTS) return { applied: false, remaining: 0 };
+export function spendDrawingHint() {
+  const remaining = loadHintsRemaining();
+  if (remaining === 0) return { applied: false, remaining };
 
-  used.set(id, count + 1);
-  writeRecord(HINTS_KEY, Object.fromEntries(used));
-  return { applied: true, remaining: FREE_HINTS - count - 1 };
+  writeRecord(HINTS_KEY, { used: FREE_HINTS - remaining + 1 });
+  return { applied: true, remaining: remaining - 1 };
 }

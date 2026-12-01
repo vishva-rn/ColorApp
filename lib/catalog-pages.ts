@@ -77,8 +77,15 @@ async function fetchCatalogPage(category: string | null, offset: number) {
   return { rows: rows.map((row) => ({ ...row, ...byId.get(row.id) })), total };
 }
 
-type PageState = { rows: PageRow[]; total: number | null; loading: boolean; error: boolean };
-const emptyState: PageState = { rows: [], total: null, loading: false, error: false };
+type PageState = {
+  category: string | null | undefined;
+  rows: PageRow[];
+  total: number | null;
+  loading: boolean;
+  error: boolean;
+};
+const emptyState: PageState = { category: undefined, rows: [], total: null, loading: false, error: false };
+const pendingState: PageState = { ...emptyState, loading: true };
 
 /**
  * Pages through the published catalog for one category (null = All).
@@ -98,16 +105,23 @@ export function usePagedDrawings(category: string | null, labels: Map<string, st
   const loadPage = useCallback(async (reset: boolean) => {
     if (!enabled) return;
     const current = live.current;
-    if (!reset && (current.loading || current.error || (current.total !== null && current.rows.length >= current.total))) return;
+    const exhausted = current.total !== null && current.rows.length >= current.total;
+    if (!reset && (current.category !== category || current.loading || current.error || exhausted)) return;
     const id = ++request.current;
     const offset = reset ? 0 : current.rows.length;
-    commit(reset ? { ...emptyState, loading: true } : { ...current, loading: true, error: false });
+    commit(reset ? { ...pendingState, category } : { ...current, loading: true, error: false });
     try {
       const page = await fetchCatalogPage(category, offset);
       if (id !== request.current) return;
       const base = reset ? [] : live.current.rows;
       const seen = new Set(base.map((row) => row.id));
-      commit({ rows: [...base, ...page.rows.filter((row) => !seen.has(row.id))], total: page.total, loading: false, error: false });
+      commit({
+        category,
+        rows: [...base, ...page.rows.filter((row) => !seen.has(row.id))],
+        total: page.total,
+        loading: false,
+        error: false,
+      });
     } catch {
       if (id !== request.current) return;
       commit({ ...live.current, loading: false, error: true });
@@ -116,17 +130,22 @@ export function usePagedDrawings(category: string | null, labels: Map<string, st
 
   useEffect(() => {
     void loadPage(true);
+    return () => { request.current += 1; };
   }, [loadPage]);
 
-  const items = useMemo(() => state.rows.map((row) => toItem(row, labels)), [state.rows, labels]);
-  const hasMore = state.total === null || state.rows.length < state.total;
+  // Show loading for the selected category in the render before its fetch effect runs.
+  const selectedPage = state.category === category ? state : pendingState;
+  const visible = enabled ? selectedPage : emptyState;
+  const items = useMemo(() => visible.rows.map((row) => toItem(row, labels)), [visible.rows, labels]);
+  const hasMore = visible.total === null || visible.rows.length < visible.total;
   const loadMore = useCallback(() => loadPage(false), [loadPage]);
   const refresh = useCallback(() => loadPage(true), [loadPage]);
   const retry = useCallback(() => {
-    if (live.current.rows.length === 0) return loadPage(true);
+    if (!enabled) return;
+    if (live.current.category !== category || live.current.rows.length === 0) return loadPage(true);
     commit({ ...live.current, error: false });
     return loadPage(false);
-  }, [loadPage, commit]);
+  }, [category, enabled, loadPage, commit]);
 
-  return { items, total: state.total, loading: state.loading, error: state.error, hasMore, loadMore, retry, refresh };
+  return { items, total: visible.total, loading: visible.loading, error: visible.error, hasMore, loadMore, retry, refresh };
 }

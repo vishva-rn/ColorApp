@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { catalogKey, catalogUrl } from './catalog-config';
-import type { ArtRegion, NumberArt } from './number-art';
+import type { ArtGradient, ArtRegion, NumberArt } from './number-art';
 
 type DrawingRow = {
   id: string;
@@ -14,6 +14,7 @@ type DrawingRow = {
   size: number | null;
   line_width: number | null;
   palette: string[];
+  gradients?: ArtGradient[] | null;
   regions: ArtRegion[];
   extra_category_ids: string[];
 };
@@ -45,6 +46,8 @@ function toFull(row: DrawingRow): FullDrawing {
     size: row.size ?? undefined,
     lineWidth: row.line_width ?? undefined,
     palette: row.palette,
+    // Optional shading per colour; only used when it matches the palette exactly.
+    gradients: row.gradients?.length === row.palette.length ? row.gradients : undefined,
     regions: row.regions,
     outline: outlineSource(row.outline_path),
   };
@@ -60,7 +63,7 @@ function parse(raw: string | null | undefined): FullDrawing | undefined {
   }
 }
 
-function readCached(id: string): FullDrawing | undefined {
+export function getCachedDrawing(id: string): FullDrawing | undefined {
   const hit = memory.get(id);
   if (hit) return hit;
   try {
@@ -95,14 +98,14 @@ export function warmDrawingCache() {
       const storage = globalThis.localStorage;
       for (let index = 0; index < storage.length; index += 1) {
         const key = storage.key(index);
-        if (key?.startsWith(PREFIX)) readCached(key.slice(PREFIX.length));
+        if (key?.startsWith(PREFIX)) getCachedDrawing(key.slice(PREFIX.length));
       }
       return;
     }
     for (const entry of new Directory(Paths.document).list()) {
       const name = entry.name;
       if (entry instanceof File && name.startsWith(PREFIX) && name.endsWith('.json')) {
-        readCached(decodeURIComponent(name.slice(PREFIX.length, -'.json'.length)));
+        getCachedDrawing(decodeURIComponent(name.slice(PREFIX.length, -'.json'.length)));
       }
     }
   } catch {
@@ -136,14 +139,14 @@ async function fetchDrawing(id: string, signal?: AbortSignal): Promise<FullDrawi
  */
 export function useCatalogDrawing(id: string | undefined, skip = false) {
   const [attempt, setAttempt] = useState(0);
-  const [art, setArt] = useState<FullDrawing | undefined>(() => (id && !skip ? readCached(id) : undefined));
+  const [art, setArt] = useState<FullDrawing | undefined>(() => (id && !skip ? getCachedDrawing(id) : undefined));
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'unavailable'>(() => (art ? 'ready' : 'loading'));
 
   useEffect(() => {
     if (!id || skip) return;
     let active = true;
     const controller = new AbortController();
-    const cached = readCached(id);
+    const cached = getCachedDrawing(id);
     if (cached) { setArt(cached); setStatus('ready'); } else setStatus('loading');
     fetchDrawing(id, controller.signal)
       .then((fresh) => {

@@ -25,6 +25,12 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## AppLovin MAX ads
+
+ColorApp uses the shared AppLovin MAX account SDK key by default. Set `EXPO_PUBLIC_APPLOVIN_SDK_KEY` to override it for a local or EAS build. For device testing, you can set `EXPO_PUBLIC_APPLOVIN_TEST_DEVICE_IDS` to a comma-separated list of test device advertising IDs.
+
+Rebuild the native app after installing the SDK. Run `pod install` in `ios` before the iOS build. The Canvas banner, drawing interstitials, and rewarded hints use their platform-specific MAX ad unit IDs.
+
 ## Manage the coloring catalog
 
 Use the Supabase Table Editor in the **ColorByNumber** project to manage Canvas and onboarding content.

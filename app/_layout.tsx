@@ -1,16 +1,20 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import '../global.css';
 
+import NoInternetScreen from '@/components/no-internet-screen';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useInAppUpdates } from '@/hooks/use-in-app-updates';
+import { InternetConnectionContext, useNetworkConnectivity } from '@/hooks/use-network-connectivity';
+import { initializeMaxAds } from '@/lib/max-ads';
+import { initRybbit, trackScreen } from '@/lib/rybbit';
 import * as Clarity from "@microsoft/react-native-clarity";
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { BackHandler, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
@@ -24,7 +28,28 @@ export const unstable_settings = {
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const { isConnected, refreshConnectivity } = useNetworkConnectivity();
+  const offline = isConnected === false;
   useInAppUpdates();
+
+  useEffect(() => {
+    if (!offline) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [offline]);
+
+  useEffect(() => {
+    void initializeMaxAds();
+  }, []);
+
+  // Rybbit analytics: init once at startup (iOS / Android sites picked in lib/rybbit.ts), then a screen view per route.
+  const pathname = usePathname();
+  useEffect(() => {
+    void initRybbit();
+  }, []);
+  useEffect(() => {
+    if (pathname) void trackScreen(pathname);
+  }, [pathname]);
 
   const [loaded, error] = useFonts({
     'Poppins-Regular': require('../assets/fonts/Poppins-Regular.ttf'),
@@ -62,33 +87,48 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <View style={{ flex: 1 }}>
+      <InternetConnectionContext.Provider value={isConnected}>
         <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-          <Stack initialRouteName="index" screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen
-              name="onboarding"
-              options={{
-                gestureEnabled: false,
-              }}
-            />
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen
-              name="drawing/index"
-              options={{
-                gestureEnabled: false,
-              }}
-            />
-            <Stack.Screen name="create/text-to-draw" />
-            <Stack.Screen name="create/photo-to-draw" />
-            <Stack.Screen name="drawing/selection" />
-            <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal', headerShown: true }} />
-          </Stack>
-          <StatusBar style="auto" />
+          <View
+            style={offline ? styles.hidden : styles.navigation}
+          >
+            <Stack initialRouteName="index" screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="index" />
+              <Stack.Screen
+                name="onboarding"
+                options={{
+                  gestureEnabled: false,
+                }}
+              />
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="achievements" />
+              <Stack.Screen
+                name="drawing/index"
+                options={{
+                  gestureEnabled: false,
+                }}
+              />
+              <Stack.Screen name="create/text-to-draw" />
+              <Stack.Screen name="create/photo-to-draw" />
+              <Stack.Screen name="drawing/selection" />
+              <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal', headerShown: true }} />
+            </Stack>
+            <StatusBar style="auto" />
+          </View>
+          {offline && (
+            <View style={styles.offline} accessibilityViewIsModal>
+              <StatusBar style="dark" />
+              <NoInternetScreen onTryAgain={refreshConnectivity} />
+            </View>
+          )}
         </ThemeProvider>
-
-
-      </View>
+      </InternetConnectionContext.Provider>
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  navigation: { flex: 1 },
+  hidden: { display: 'none' },
+  offline: { flex: 1, backgroundColor: '#F7F2EF' },
+});

@@ -1,4 +1,5 @@
 PODS:
+  - AppLovinSDK (13.6.3)
   - Clarity (3.4.2)
   - EASClient (55.0.2):
     - ExpoModulesCore
@@ -1553,6 +1554,29 @@ PODS:
     - React-RCTFBReactNativeSpec
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
+  - react-native-applovin-max (9.6.0):
+    - AppLovinSDK (= 13.6.3)
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-Core
+    - React-Core-prebuilt
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/bridging
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - react-native-clarity (4.5.3):
     - Clarity (= 3.4.2)
     - React-Core
@@ -2077,6 +2101,28 @@ PODS:
     - React-utils (= 0.83.2)
     - ReactNativeDependencies
   - ReactNativeDependencies (0.83.2)
+  - RNCAsyncStorage (2.2.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-Core
+    - React-Core-prebuilt
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/bridging
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - RNDeviceInfo (15.0.2):
     - React-Core
   - RNGestureHandler (2.30.0):
@@ -2420,6 +2466,7 @@ DEPENDENCIES:
   - React-logger (from `../node_modules/react-native/ReactCommon/logger`)
   - React-Mapbuffer (from `../node_modules/react-native/ReactCommon`)
   - React-microtasksnativemodule (from `../node_modules/react-native/ReactCommon/react/nativemodule/microtasks`)
+  - react-native-applovin-max (from `../node_modules/react-native-applovin-max`)
   - "react-native-clarity (from `../node_modules/@microsoft/react-native-clarity`)"
   - "react-native-netinfo (from `../node_modules/@react-native-community/netinfo`)"
   - react-native-safe-area-context (from `../node_modules/react-native-safe-area-context`)
@@ -2459,6 +2506,7 @@ DEPENDENCIES:
   - ReactCodegen (from `build/generated/ios/ReactCodegen`)
   - ReactCommon/turbomodule/core (from `../node_modules/react-native/ReactCommon`)
   - ReactNativeDependencies (from `../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec`)
+  - "RNCAsyncStorage (from `../node_modules/@react-native-async-storage/async-storage`)"
   - RNDeviceInfo (from `../node_modules/react-native-device-info`)
   - RNGestureHandler (from `../node_modules/react-native-gesture-handler`)
   - RNReanimated (from `../node_modules/react-native-reanimated`)
@@ -2469,6 +2517,7 @@ DEPENDENCIES:
 
 SPEC REPOS:
   trunk:
+    - AppLovinSDK
     - Clarity
     - libavif
     - libdav1d
@@ -2615,6 +2664,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon"
   React-microtasksnativemodule:
     :path: "../node_modules/react-native/ReactCommon/react/nativemodule/microtasks"
+  react-native-applovin-max:
+    :path: "../node_modules/react-native-applovin-max"
   react-native-clarity:
     :path: "../node_modules/@microsoft/react-native-clarity"
   react-native-netinfo:
@@ -2693,6 +2744,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon"
   ReactNativeDependencies:
     :podspec: "../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec"
+  RNCAsyncStorage:
+    :path: "../node_modules/@react-native-async-storage/async-storage"
   RNDeviceInfo:
     :path: "../node_modules/react-native-device-info"
   RNGestureHandler:
@@ -2709,6 +2762,7 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon/yoga"
 
 SPEC CHECKSUMS:
+  AppLovinSDK: f3da9503e8193d8c4badc1a9965d73a0779812fa
   Clarity: aca81ec79810e02924123e16e3b5c624c68b93c7
   EASClient: a4b8ae18e8de52019ec94d14795faac4800905f0
   EXConstants: 71da2085c347f6907b5b6c96ded7244891fc0f08
@@ -2781,6 +2835,7 @@ SPEC CHECKSUMS:
   React-logger: 492d6067ffeb8f5dab6493de30035f22cffe3323
   React-Mapbuffer: 8c4d41ddf7b9bfb06e944e3805f1d7eace7f4aff
   React-microtasksnativemodule: 3b0be17d494b6d101a3efbbc7b18c7d42ef9fe76
+  react-native-applovin-max: be93aacdbc125f30c5405d325ac6f9d4e106623e
   react-native-clarity: 02a1922195620916bf7c497e4bda669c96e71ff6
   react-native-netinfo: 13886ae458c33dbb849592dcd75e1795e3d70842
   react-native-safe-area-context: 53f796cb6c814661bbe99fbdfd0585d07b996cdd
@@ -2820,6 +2875,7 @@ SPEC CHECKSUMS:
   ReactCodegen: e5e6ebc8966842803ecf340c2a69bb5568c28168
   ReactCommon: 696163beb1630cf1f7590dbc8bfc542e40bdbe76
   ReactNativeDependencies: 9cdb5a84e36d29cd5d2398d094a604013283d3cd
+  RNCAsyncStorage: e85a99325df9eb0191a6ee2b2a842644c7eb29f4
   RNDeviceInfo: d79872e11c8e9c4de0d65b0ee6e0cee719f37fea
   RNGestureHandler: 8e4a9372425d4caa9e3da5072a8dda7a54ed1097
   RNReanimated: 0de2f2ee429ff5e566104e177a69f58e9216668a

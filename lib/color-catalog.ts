@@ -318,16 +318,17 @@ function getSnapshot() {
   return catalog;
 }
 
-export function useColorCatalog() {
+export function useColorCatalog({ refresh = true } = {}) {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, () => initialCatalog);
 
   useEffect(() => {
+    if (!refresh) return;
     void refreshColorCatalog();
     const listener = AppState.addEventListener('change', (state) => {
       if (state === 'active') void refreshColorCatalog();
     });
     return () => listener.remove();
-  }, []);
+  }, [refresh]);
 
   return snapshot;
 }

@@ -92,12 +92,27 @@ android {
         applicationId 'com.PixelcolorrPaint.app'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0.0"
+        versionCode 12
+        
+        versionName "1.2"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
+    // Release signing: EAS upload keystore stored in <project>/signing (git-ignored).
+    def colorappReleaseProps = new Properties()
+    def colorappReleasePropsFile = rootProject.file('../signing/keystore.properties')
+    if (colorappReleasePropsFile.exists()) {
+        colorappReleasePropsFile.withInputStream { colorappReleaseProps.load(it) }
+    }
     signingConfigs {
+        release {
+            if (colorappReleasePropsFile.exists()) {
+                storeFile rootProject.file('../signing/' + colorappReleaseProps['storeFile'])
+                storePassword colorappReleaseProps['storePassword']
+                keyAlias colorappReleaseProps['keyAlias']
+                keyPassword colorappReleaseProps['keyPassword']
+            }
+        }
         debug {
             storeFile file('debug.keystore')
             storePassword 'android'
@@ -110,9 +125,11 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Signed with the EAS upload keystore. Fail loudly instead of silently using the debug key.
+            if (!colorappReleasePropsFile.exists()) {
+                throw new GradleException("Missing signing/keystore.properties - release builds must use the upload keystore")
+            }
+            signingConfig signingConfigs.release
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds

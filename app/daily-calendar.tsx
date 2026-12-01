@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import {
-  ActivityIndicator, Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions,
+  ActivityIndicator, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -31,21 +31,18 @@ type CalendarItem =
   | { kind: 'drawings'; key: string; drawings: DailyChallenge[] };
 
 function buildCalendarItems(challenges: DailyChallenge[], today: string): CalendarItem[] {
-  const currentMonth = today.slice(0, 7);
   const drawingsByMonth = new Map<string, DailyChallenge[]>();
   for (const challenge of challenges) {
-    if (challenge.challengeDate === today) continue;
+    if (challenge.challengeDate > today) continue;
     const month = challenge.challengeDate.slice(0, 7);
     const drawings = drawingsByMonth.get(month) ?? [];
     drawings.push(challenge);
     drawingsByMonth.set(month, drawings);
   }
-  const otherMonths = [...drawingsByMonth.keys()].filter((month) => month !== currentMonth).sort().reverse();
+  const months = [...drawingsByMonth.entries()].sort(([a], [b]) => b.localeCompare(a));
   const items: CalendarItem[] = [];
-  for (const month of [currentMonth, ...otherMonths]) {
-    const drawings = drawingsByMonth.get(month);
-    if (!drawings?.length) continue;
-    drawings.sort((a, b) => a.challengeDate.localeCompare(b.challengeDate));
+  for (const [month, drawings] of months) {
+    drawings.sort((a, b) => b.challengeDate.localeCompare(a.challengeDate));
     items.push({ kind: 'month', key: month, title: monthFormat.format(calendarDate(month)) });
     for (let i = 0; i < drawings.length; i += 2) {
       items.push({ kind: 'drawings', key: drawings[i].challengeDate, drawings: drawings.slice(i, i + 2) });
@@ -123,8 +120,8 @@ export default function DailyCalendar() {
           <Text accessibilityRole="header" style={styles.title}>Daily Challenge</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`View streak, ${streak} ${streak === 1 ? 'day' : 'days'}`}
-            onPress={() => Alert.alert(`${streak}-day streak`, 'Finish the daily challenge each day to grow your streak.')}
+            accessibilityLabel="Open achievements"
+            onPress={() => router.push('/achievements')}
             style={styles.control}
           >
             <Image source={require('@/assets/images/canvas/daily-trophy.png')} style={styles.trophy} accessible={false} />
@@ -172,7 +169,6 @@ export default function DailyCalendar() {
             <View key={item.key} style={styles.row}>
               {item.drawings.map((drawing) => {
                 const date = calendarDate(drawing.challengeDate);
-                const upcoming = drawing.challengeDate > today;
                 const filled = progress[drawing.id] ?? [];
                 const painted = new Set(filled);
                 const count = drawing.regions.filter(({ id }) => painted.has(id)).length;
@@ -183,22 +179,20 @@ export default function DailyCalendar() {
                   <Pressable
                     key={drawing.id}
                     accessibilityRole="button"
-                    accessibilityLabel={[dateFormat.format(date), drawing.title, upcoming ? 'Upcoming' : done ? 'Completed' : progressLabel].filter(Boolean).join(', ')}
-                    accessibilityState={{ disabled: upcoming }}
-                    disabled={upcoming}
+                    accessibilityLabel={[dateFormat.format(date), drawing.title, done ? 'Completed' : progressLabel].filter(Boolean).join(', ')}
                     onPress={() => openDrawing(drawing)}
                     style={[styles.card, { width: cardSize, height: cardSize }]}
                   >
                     <View style={styles.artwork} pointerEvents="none">
-                      <View style={[styles.preview, upcoming && styles.upcomingArtwork]}>
+                      <View style={styles.preview}>
                         <Artwork art={drawing} filled={filled} outlineOnly={count === 0} hideNumbers />
                       </View>
                       <View style={styles.dateCircle}>
                         <Text style={styles.date}>{dayFormat.format(date)}</Text>
                       </View>
-                      {(upcoming || done) && (
+                      {done && (
                         <View style={styles.statusIcon}>
-                          <Ionicons name={upcoming ? 'lock-closed' : 'checkmark'} size={13} color={upcoming ? '#4F3F3B' : '#315F49'} />
+                          <Ionicons name="checkmark" size={13} color="#315F49" />
                         </View>
                       )}
                     </View>
@@ -243,7 +237,6 @@ const styles = StyleSheet.create({
   },
   artwork: { flex: 1, borderRadius: 14, overflow: 'hidden' },
   preview: StyleSheet.absoluteFillObject,
-  upcomingArtwork: { opacity: 0.55 },
   empty: { alignItems: 'center', gap: 12, padding: 20, paddingTop: 44 },
   emptyText: { color: '#69554C', fontFamily: 'Poppins-Regular', fontSize: 13, textAlign: 'center' },
   retry: { backgroundColor: '#FFFFFF', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10 },

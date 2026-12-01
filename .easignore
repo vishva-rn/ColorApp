@@ -1,0 +1,71 @@
+# EAS upload ignore list. When this file exists EAS uses it INSTEAD of .gitignore,
+# so it repeats every .gitignore rule (root + android/ + ios/) plus the big local build output.
+
+# dependencies (EAS runs yarn install on the build server)
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env*.local
+
+# typescript
+*.tsbuildinfo
+
+app-example
+
+# ---- android/.gitignore
+android/build/
+android/app/build/
+android/.idea
+android/.gradle
+android/local.properties
+android/**/*.iml
+android/**/*.hprof
+android/app/.cxx/
+android/**/.cxx/
+android/**/*.jsbundle
+
+# ---- ios/.gitignore (+ Pods: the server runs pod install)
+ios/build/
+ios/Pods/
+ios/**/xcuserdata
+ios/**/DerivedData
+ios/**/*.xcuserstate
+ios/**/*.ipa
+ios/**/*.hmap
+ios/**/*.jsbundle
+ios/.xcode.env.local
+
+# ---- local-only folders not needed for a build
+.git/
+exported-photos/
+
+# release signing (never commit)
+/signing/
+/release/

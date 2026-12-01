@@ -9,7 +9,7 @@ export function localDateKey(date = new Date()) {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-function readCompletedDays(): string[] {
+export function loadDailyCompletionDays(): string[] {
   try {
     const file = Platform.OS === 'web' ? null : new File(Paths.document, fileName);
     const raw = file
@@ -26,7 +26,7 @@ export function recordDailyCompletion(challengeDate: string) {
   const now = new Date();
   if (challengeDate !== localDateKey(now)) return;
 
-  const days = readCompletedDays();
+  const days = loadDailyCompletionDays();
   if (days.includes(challengeDate)) return;
 
   const completed = [...days, challengeDate];
@@ -41,7 +41,7 @@ export function recordDailyCompletion(challengeDate: string) {
 }
 
 export function loadDailyStreak(now = new Date()) {
-  return countStreak(readCompletedDays(), now);
+  return countStreak(loadDailyCompletionDays(), now);
 }
 
 function countStreak(completed: string[], now: Date) {

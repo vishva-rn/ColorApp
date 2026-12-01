@@ -72,10 +72,10 @@ export default function PageArtwork({art, filled=[], preview=false, outlineOnly=
   const outline = art.outline && !outlineFailed ? (
     <Image
       source={art.outline}
-      cachePolicy="memory"
+      cachePolicy="memory-disk"
       contentFit="fill"
       onLoad={onOutlineSettled}
-      onDisplay={outlineOnly ? () => setOutlineDisplayed(true) : undefined}
+      onDisplay={() => setOutlineDisplayed(true)}
       onError={() => {
         setOutlineFailed(true);
         onOutlineSettled?.();
@@ -111,7 +111,7 @@ export default function PageArtwork({art, filled=[], preview=false, outlineOnly=
           : hint===region.id ? '#F9DEA5'
           : selected===region.color ? '#DCE0F5' : '#FFFFFF';
         return <G<RegionPressProps> key={region.id} onPress={onRegion ? (event) => onRegion(region.id, event) : undefined}>
-          <Path d={region.path} fill={fill} fillRule="evenodd" stroke={outlineFailed ? '#332D39' : undefined} strokeWidth={size / 400} />
+          <Path d={region.path} fill={fill} fillRule="evenodd" stroke={!outlineDisplayed || !outline ? '#332D39' : undefined} strokeWidth={size / 400} />
           {reveal && <RegionFill region={region} color={color} gradientId={gradientId} size={size} reveal={reveal} onEnd={onRevealEnd} />}
         </G>;
       })}

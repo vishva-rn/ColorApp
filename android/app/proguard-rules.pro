@@ -30,3 +30,8 @@
 # Hermes
 -keep class com.facebook.hermes.unicode.** { *; }
 -keep class com.facebook.jni.** { *; }
+
+# AppLovin MAX (release R8): keep SDK, ignore optional Amazon privacypass classes it references
+-keep class com.applovin.** { *; }
+-dontwarn com.applovin.**
+-dontwarn com.amazon.privacypass.**

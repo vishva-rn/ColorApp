@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,15 +10,21 @@ import Artwork from '@/components/color-by-number/Artwork';
 import ColorSwatch, { SWATCH_GAP, SWATCH_SIZE } from '@/components/color-by-number/ColorSwatch';
 import DrawingComplete from '@/components/color-by-number/DrawingComplete';
 import DrawingLoading from '@/components/color-by-number/DrawingLoading';
+import MaxBanner from '@/components/color-by-number/MaxBanner';
+import ZoomableCanvas from '@/components/color-by-number/ZoomableCanvas';
 import type { FillRevealEnd, FillReveals } from '@/components/color-by-number/RegionFill';
+import { InternetConnectionContext } from '@/hooks/use-network-connectivity';
+import { recordColoringActivity } from '@/lib/achievements';
 import { refreshColorCatalog, reportCatalogCompletion, useColorCatalog } from '@/lib/color-catalog';
 import { localDateKey, recordDailyCompletion } from '@/lib/daily-streak';
 import type { NumberArt } from '@/lib/number-art';
 import { loadHintsRemaining, loadProgress, saveProgress, spendDrawingHint } from '@/lib/number-progress';
-import { useCatalogDrawing } from '@/lib/catalog-drawing';
+import { getCachedDrawing, useCatalogDrawing } from '@/lib/catalog-drawing';
 import { getDrawingPreview } from '@/lib/drawing-preview';
+import { maybeShowInterstitial, showHintReward } from '@/lib/max-ads';
 
 const PALETTE_PADDING = 20;
+const SPEED_COLORER_LIMIT_MS = 5 * 60 * 1000;
 
 export default function Drawing() {
   const { artId } = useLocalSearchParams<{ artId?: string }>();
@@ -28,16 +35,28 @@ function DrawingPage({ artId }: { artId?: string }) {
   const router = useRouter();
   const [preview] = useState(() => getDrawingPreview(artId));
   const [savedRegions] = useState(() => artId ? loadProgress()[artId] ?? [] : []);
+  const [savedDrawing] = useState(() => artId && savedRegions.length ? getCachedDrawing(artId) : undefined);
   const [opening, setOpening] = useState(true);
-  const openCanvas = useCallback(() => setOpening(false), []);
+  const openingAdStarted = useRef(false);
   const { status, drawings, dailyChallenges, history } = useColorCatalog();
   const challenge = dailyChallenges.find((drawing) => drawing.id === artId);
   const known = (challenge && challenge.challengeDate <= localDateKey() ? challenge : undefined)
     ?? drawings.find((drawing) => drawing.id === artId)
-    ?? (savedRegions.length ? history.find((drawing) => drawing.id === artId) : undefined);
+    ?? (savedRegions.length ? history.find((drawing) => drawing.id === artId) : undefined)
+    ?? savedDrawing;
   // Library pages that are not in the home catalog are downloaded one at a time when opened.
   const remote = useCatalogDrawing(artId, Boolean(known) || Boolean(challenge) || status === 'loading');
   const art = known ?? remote.art;
+  const alreadyFinished = Boolean(art?.regions.every(({ id }) => savedRegions.includes(id)));
+  const openCanvas = useCallback(() => {
+    if (openingAdStarted.current) return;
+    openingAdStarted.current = true;
+    if (alreadyFinished) {
+      setOpening(false);
+      return;
+    }
+    void maybeShowInterstitial('drawing_open').finally(() => setOpening(false));
+  }, [alreadyFinished]);
   const loading = !!artId && !art && (status === 'loading' || (!challenge && remote.status === 'loading'));
   const unavailable = (status === 'unavailable' && remote.status !== 'ready') || (!known && !challenge && remote.status === 'unavailable');
   if (loading || (art && opening)) {
@@ -64,13 +83,19 @@ function DrawingPage({ artId }: { artId?: string }) {
 }
 function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedRegions: string[]; challengeDate?: string }) {
   const router = useRouter();
+  const isFocused = useIsFocused();
+  const isConnected = useContext(InternetConnectionContext);
+  const focused = useRef(isFocused);
   const { width } = useWindowDimensions();
   const canvasSize = Math.min(560, width - 24);
   const [filled, setFilled] = useState(() => art.regions.filter(({ id }) => savedRegions.includes(id)).map(({ id }) => id));
   const [selectedColor, setSelectedColor] = useState<number>();
   const [finishingColors, setFinishingColors] = useState<number[]>([]);
   const [hint, setHint] = useState<string>();
-  const [hintsRemaining, setHintsRemaining] = useState(() => loadHintsRemaining(art.id));
+  const [hintsRemaining, setHintsRemaining] = useState(loadHintsRemaining);
+  const [requestingReward, setRequestingReward] = useState(false);
+  const rewardPending = useRef(false);
+  const leaving = useRef(false);
   const [earnedStreak, setEarnedStreak] = useState<number>();
   const [notice, setNotice] = useState('');
   const [saveError, setSaveError] = useState(false);
@@ -78,6 +103,9 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
   const canvas = useRef<View>(null);
   const palette = useRef<ScrollView>(null);
   const painted = useRef(filled);
+  const [openedAt] = useState(Date.now);
+  const uninterrupted = useRef(true);
+  const lastPaint = useRef<{ date: Date; completion?: { focused: boolean; fast: boolean } } | null>(null);
   const reduceMotion = useReducedMotion();
   const filledIds = new Set(filled);
   const regionCounts = new Map<number, number>();
@@ -103,7 +131,24 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
   const selectedIndex = activeSwatch ? swatches.indexOf(activeSwatch) : -1;
   const complete = remainingCounts.size === 0;
   const completingColor = swatches.some(({ finishing }) => finishing);
-  const hintDisabled = complete || hint !== undefined || hintsRemaining === 0;
+  const needsRewardAd = hintsRemaining === 0;
+  const hintDisabled = complete || hint !== undefined || requestingReward;
+
+  useEffect(() => {
+    focused.current = isFocused;
+    return () => { focused.current = false; };
+  }, [isFocused]);
+
+  useFocusEffect(useCallback(() => {
+    setHintsRemaining(loadHintsRemaining());
+  }, []));
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') uninterrupted.current = false;
+    });
+    return () => subscription.remove();
+  }, []);
 
   const scrollToSelected = useCallback(() => {
     if (selectedIndex < 0 || completingColor) return;
@@ -137,7 +182,6 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
   const persist = (next: string[]) => {
     try {
       saveProgress(art.id, next);
-      setSaveError(false);
       if (next.length === art.regions.length) {
         if (challengeDate) {
           const streak = recordDailyCompletion(challengeDate);
@@ -146,11 +190,15 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
           reportCatalogCompletion(art.id);
         }
       }
+      const activity = lastPaint.current;
+      if (activity) recordColoringActivity(art.id, activity.date, activity.completion);
+      setSaveError(false);
     } catch {
       setSaveError(true);
     }
   };
   const paint = (id: string, event: GestureResponderEvent) => {
+    if (rewardPending.current) return;
     const region = art.regions.find((item) => item.id === id);
     if (!region || region.color !== selected || painted.current.includes(id)) return;
     if (!reduceMotion) {
@@ -169,6 +217,14 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
       }));
     }
     const next = [...painted.current, id];
+    const date = new Date();
+    lastPaint.current = {
+      date,
+      completion: next.length === art.regions.length ? {
+        focused: savedRegions.length === 0 && uninterrupted.current,
+        fast: savedRegions.length === 0 && date.getTime() - openedAt < SPEED_COLORER_LIMIT_MS,
+      } : undefined,
+    };
     painted.current = next;
     setFilled(next);
     persist(next);
@@ -191,7 +247,7 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
     if (!region) return;
 
     try {
-      const result = spendDrawingHint(art.id);
+      const result = spendDrawingHint();
       setHintsRemaining(result.remaining);
       if (result.applied) {
         setHint(region.id);
@@ -199,6 +255,29 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
       }
     } catch {
       setNotice('Couldn’t use your hint. Tap the bulb to try again.');
+    }
+  }
+
+  async function watchHintAd() {
+    if (rewardPending.current) return;
+    rewardPending.current = true;
+    setRequestingReward(true);
+    setNotice('Opening ad…');
+    try {
+      const result = await showHintReward();
+      if (!focused.current) return;
+      if (result === 'earned') {
+        const region = art.regions.find((item) => item.color === selected && !painted.current.includes(item.id));
+        if (region) setHint(region.id);
+        setNotice('');
+      } else if (result === 'unavailable') {
+        setNotice('No ad available right now. Try again later.');
+      } else {
+        setNotice('');
+      }
+    } finally {
+      rewardPending.current = false;
+      setRequestingReward(false);
     }
   }
 
@@ -210,7 +289,17 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
         art={art}
         filled={filled}
         earnedStreak={earnedStreak}
-        onBack={goBack}
+        onBack={() => {
+          if (leaving.current) return;
+          leaving.current = true;
+          if (savedRegions.length >= art.regions.length) {
+            goBack();
+            return;
+          }
+          void maybeShowInterstitial('drawing_complete').finally(() => {
+            if (focused.current) goBack();
+          });
+        }}
         onRetryProgress={saveError ? () => persist(filled) : undefined}
       />
     );
@@ -229,28 +318,39 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Hint, ${hintsRemaining} free ${hintsRemaining === 1 ? 'hint' : 'hints'} left`}
-          accessibilityState={{ disabled: hintDisabled }}
+          accessibilityLabel={needsRewardAd
+            ? 'Watch an ad for one hint'
+            : `Hint, ${hintsRemaining} free ${hintsRemaining === 1 ? 'hint' : 'hints'} left`}
+          accessibilityState={{ disabled: hintDisabled, busy: requestingReward }}
           disabled={hintDisabled}
-          onPress={showHint}
+          onPress={needsRewardAd ? watchHintAd : showHint}
           style={[s.icon, s.hintButton, hintDisabled && s.hintDisabled]}
         >
           <Ionicons name={hint ? 'bulb' : 'bulb-outline'} size={23} color="#5C431B" />
-          <Text style={s.hintCount}>{hintsRemaining}</Text>
+          <Text style={[s.hintCount, needsRewardAd && s.adsBadge]}>{needsRewardAd ? 'Ads' : hintsRemaining}</Text>
         </Pressable>
       </View>
-      <ScrollView
-        style={s.canvasArea}
-        contentContainerStyle={s.canvasContent}
-        maximumZoomScale={3}
-        minimumZoomScale={1}
-        bouncesZoom
-        centerContent
-      >
-        <View ref={canvas} collapsable={false} style={[s.canvas, { width: canvasSize, height: canvasSize }]}>
-          <Artwork art={art} filled={filled} selected={selected} hint={hint} onRegion={paint} reveals={reveals} onRevealEnd={finishReveal} />
-        </View>
-      </ScrollView>
+      {Platform.OS === 'android' ? (
+        // Android ScrollView has no pinch zoom (maximumZoomScale is iOS-only): pinch + pan via gesture-handler.
+        <ZoomableCanvas contentSize={canvasSize}>
+          <View ref={canvas} collapsable={false} style={[s.canvas, { width: canvasSize, height: canvasSize }]}>
+            <Artwork art={art} filled={filled} selected={selected} hint={hint} onRegion={paint} reveals={reveals} onRevealEnd={finishReveal} />
+          </View>
+        </ZoomableCanvas>
+      ) : (
+        <ScrollView
+          style={s.canvasArea}
+          contentContainerStyle={s.canvasContent}
+          maximumZoomScale={3}
+          minimumZoomScale={1}
+          bouncesZoom
+          centerContent
+        >
+          <View ref={canvas} collapsable={false} style={[s.canvas, { width: canvasSize, height: canvasSize }]}>
+            <Artwork art={art} filled={filled} selected={selected} hint={hint} onRegion={paint} reveals={reveals} onRevealEnd={finishReveal} />
+          </View>
+        </ScrollView>
+      )}
       <View style={s.bottom}>
         {notice ? <Text accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text> : null}
         {saveError && (
@@ -279,7 +379,7 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
                 reduceMotion={reduceMotion}
                 onFinished={finishSwatch}
                 onSelect={() => {
-                  if (selected === number) return;
+                  if (rewardPending.current || selected === number) return;
                   setSelectedColor(number);
                   setHint(undefined);
                   setNotice('');
@@ -288,6 +388,7 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
             ))}
           </ScrollView>
         )}
+        {!complete && isFocused && isConnected !== false && <MaxBanner placement="drawing_palette" />}
       </View>
     </SafeAreaView>
   );
@@ -316,6 +417,7 @@ const s = StyleSheet.create({
     textAlign: 'center',
     includeFontPadding: false,
   },
+  adsBadge: { width: 30 },
   title: { fontFamily: 'Fraunces-Regular', fontSize: 21, color: '#494452' },
   canvasArea: { flex: 1 },
   canvasContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
