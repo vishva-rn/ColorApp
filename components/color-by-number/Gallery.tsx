@@ -1,38 +1,36 @@
-import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import CategorySelectedBackground from '@/assets/images/svgicons/category-selected-bg.svg';
+import { InternetConnectionContext } from '@/hooks/use-network-connectivity';
+import { cachedDrawings, warmDrawingCache } from '@/lib/catalog-drawing';
+import { usePagedDrawings, type CatalogListItem } from '@/lib/catalog-pages';
+import { refreshColorCatalog, useColorCatalog } from '@/lib/color-catalog';
+import { loadDailyStreak, localDateKey } from '@/lib/daily-streak';
+import { setDrawingPreview } from '@/lib/drawing-preview';
+import type { NumberArt } from '@/lib/number-art';
+import { loadProgress, type ArtProgress } from '@/lib/number-progress';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Artwork from './Artwork';
-import MaxBanner from './MaxBanner';
 import DailyChallengeCard from './DailyChallengeCard';
-import { InternetConnectionContext } from '@/hooks/use-network-connectivity';
-import { refreshColorCatalog, useColorCatalog } from '@/lib/color-catalog';
-import { loadDailyStreak, localDateKey } from '@/lib/daily-streak';
-import { loadProgress, type ArtProgress } from '@/lib/number-progress';
-import { usePagedDrawings, type CatalogListItem } from '@/lib/catalog-pages';
-import { cachedDrawings, warmDrawingCache } from '@/lib/catalog-drawing';
-import { setDrawingPreview } from '@/lib/drawing-preview';
-import type { NumberArt } from '@/lib/number-art';
-import CategorySelectedBackground from '@/assets/images/svgicons/category-selected-bg.svg';
+import AdBanner from './AdBanner';
+import EventCard from './EventCard';
+import FeaturedCarousel from './FeaturedCarousel';
+import { useColoringEvents } from '@/lib/coloring-events';
 
-const POPULAR_CARD_RADIUS = 20;
-const BANNER_GAP = 12;
-const BANNER_INTERVAL_MS = 4_000;
 const CANVAS_TILE_GAP = 10;
 const CANVAS_TILE_RADIUS = 20;
 const CANVAS_TILE_PADDING = 6;
-const CANVAS_AD_SLOTS = [
-  { afterRows: 2, placement: 'canvas_grid' },
-  { afterRows: 5, placement: 'canvas_grid_middle' },
-  { afterRows: 8, placement: 'canvas_grid_lower' },
-] as const;
+const PAGINATION_GAP = 8;
 const canvasScreenStyle = { backgroundColor: '#F7F2EF' };
 const HISTORY_PADDING = 20;
 const HISTORY_GAP = 12;
 const HISTORY_MAX_WIDTH = 800;
+const HISTORY_PAGE_SIZE = 6;
 const HISTORY_FILTERS = [
   { id: 'in-progress', label: 'In Progress' },
   { id: 'completed', label: 'Completed' },
@@ -43,17 +41,17 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
   const router=useRouter();
   const {width}=useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
+  const [viewportWidth, setViewportWidth] = useState(width - left - right);
   const isFocused = useIsFocused();
+  const { events, refresh: refreshEvents } = useColoringEvents(!myArt && isFocused);
   const reduceMotion = useReducedMotion();
-  const bannerScroll = useRef<ScrollView>(null);
-  const bannerOffset = useRef(0);
-  const bannerViewportWidth = useRef(0);
-  const bannerTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const listScroll = useRef<ScrollView>(null);
   const isConnected = useContext(InternetConnectionContext);
   const wasOffline = useRef(false);
-  const { status, categories, drawings, dailyChallenges, history } = useColorCatalog({ refresh: !myArt });
+  const { status, categories, dailyChallenges, history } = useColorCatalog({ refresh: !myArt });
   const [selectedFilter, setSelectedFilter] = useState<string | null>(null);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('in-progress');
+  const [historyVisibleCount, setHistoryVisibleCount] = useState(HISTORY_PAGE_SIZE);
   const [progress, setProgress] = useState<ArtProgress>({});
   const [refreshing, setRefreshing] = useState(false);
   const [today, setToday] = useState(localDateKey);
@@ -104,13 +102,6 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
 
   const gridStatus = myArt ? 'ready' : paged.loading ? 'loading' : paged.error ? 'unavailable' : 'ready';
   const historyEmptyTitle = historyFilter === 'completed' ? 'No completed pictures yet' : 'No pictures in progress';
-  const popular = drawings.reduce<(typeof drawings)[number] | undefined>((best, drawing) => {
-    if (!best || drawing.completedCount > best.completedCount) return drawing;
-    if (drawing.completedCount === best.completedCount && (drawing.addedAt ?? '') > (best.addedAt ?? '')) {
-      return drawing;
-    }
-    return best;
-  }, undefined);
   const todayChallenge = dailyChallenges.find(({ challengeDate }) => challengeDate === today);
 
   function openDrawing(art: NumberArt) {
@@ -141,8 +132,17 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
         return historyFilter === 'completed' ? complete : !complete;
       })
     : paged.items;
+  const visibleArtwork = myArt ? artwork.slice(0, historyVisibleCount) : artwork;
+  const canShowPrevious = paged.page > 1;
+  const canShowNext = paged.hasMore && artwork.length > 0;
+
+  function changePage(move: () => void) {
+    move();
+    listScroll.current?.scrollTo({ y: 0, animated: !reduceMotion });
+  }
 
   async function handleRefresh() {
+    refreshEvents();
     setRefreshing(true);
     try {
       await Promise.all([refreshColorCatalog(true), paged.refresh()]);
@@ -151,57 +151,38 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
     }
   }
 
-  const columns=width>=700?3:2;
+  const contentWidth = Math.min(viewportWidth, myArt ? HISTORY_MAX_WIDTH : 1000);
+  const columns=contentWidth>=700?3:2;
   const gridGap = myArt ? HISTORY_GAP : CANVAS_TILE_GAP;
   const cardWidth = myArt
-    ? (Math.min(width - left - right, HISTORY_MAX_WIDTH) - 2 * HISTORY_PADDING - HISTORY_GAP) / 2
-    : (Math.min(width, 1000) - 48 - (columns - 1) * gridGap) / columns;
-  const hasTwoBanners = Boolean(popular && todayChallenge);
-  const bannerWidth = Math.min(width, 1000) - 48 - (hasTwoBanners ? 32 : 0);
+    ? (contentWidth - 2 * HISTORY_PADDING - HISTORY_GAP) / 2
+    : (contentWidth - 48 - (columns - 1) * gridGap) / columns;
+  const bannerWidth = contentWidth - 48;
   const showCanvasAds = isFocused && isConnected !== false;
 
-  const stopBannerTimer = useCallback(() => {
-    clearInterval(bannerTimer.current);
-    bannerTimer.current = undefined;
-  }, []);
-
-  const startBannerTimer = useCallback(() => {
-    stopBannerTimer();
-    if (myArt || !hasTwoBanners || !isFocused || reduceMotion || AppState.currentState !== 'active') return;
-
-    bannerTimer.current = setInterval(() => {
-      const viewport = bannerViewportWidth.current;
-      const endOffset = 2 * bannerWidth + BANNER_GAP - viewport;
-      if (viewport <= 0 || endOffset <= 0) return;
-      const nextOffset = bannerOffset.current < endOffset / 2 ? endOffset : 0;
-      bannerScroll.current?.scrollTo({ x: nextOffset, animated: true });
-    }, BANNER_INTERVAL_MS);
-  }, [bannerWidth, hasTwoBanners, isFocused, myArt, reduceMotion, stopBannerTimer]);
-
-  useEffect(() => {
-    if (myArt || !hasTwoBanners || !isFocused || reduceMotion) return;
-
-    startBannerTimer();
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') startBannerTimer();
-      else stopBannerTimer();
-    });
-    return () => {
-      subscription.remove();
-      stopBannerTimer();
-    };
-  }, [hasTwoBanners, isFocused, myArt, reduceMotion, startBannerTimer, stopBannerTimer]);
-
-  return <SafeAreaView style={[s.screen, canvasScreenStyle]} edges={['top','left','right']}>
+  return <SafeAreaView
+    style={[s.screen, canvasScreenStyle]}
+    edges={['top','left','right']}
+    onLayout={({ nativeEvent }) => setViewportWidth(nativeEvent.layout.width - left - right)}
+  >
     <ScrollView
-      onScroll={myArt ? undefined : ({ nativeEvent: { layoutMeasurement, contentOffset, contentSize } }) => {
-        if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 900) void paged.loadMore();
-      }}
-      scrollEventThrottle={myArt ? undefined : 200}
-      contentContainerStyle={myArt ? historyStyles.content : [s.content, canvasHeader.content]}
+      ref={listScroll}
+      style={{ flex: 1, width: '100%' }}
+      contentContainerStyle={{ width: '100%', alignItems: 'center' }}
+      horizontal={false}
+      directionalLockEnabled
+      alwaysBounceHorizontal={false}
+      pinchGestureEnabled={false}
+      contentInsetAdjustmentBehavior="never"
+      bounces={!myArt}
+      showsHorizontalScrollIndicator={false}
       showsVerticalScrollIndicator={!myArt}
       refreshControl={myArt ? undefined : <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
     >
+      <View style={[
+        myArt ? historyStyles.content : [s.content, canvasHeader.content],
+        { width: contentWidth, overflow: 'hidden' },
+      ]}>
       {myArt ? (
         <View>
           <Text style={canvasHeader.subtitle}>Your Art</Text>
@@ -223,64 +204,26 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
           </View>
         </View>
       )}
-      {!myArt && (popular || todayChallenge) && (
-        <ScrollView
-          ref={bannerScroll}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          snapToInterval={bannerWidth + BANNER_GAP}
-          decelerationRate="fast"
-          onLayout={(event) => { bannerViewportWidth.current = event.nativeEvent.layout.width; }}
-          onScroll={(event) => { bannerOffset.current = event.nativeEvent.contentOffset.x; }}
-          scrollEventThrottle={16}
-          onScrollBeginDrag={stopBannerTimer}
-          onScrollEndDrag={startBannerTimer}
-          contentContainerStyle={canvasHeader.banners}
-        >
-          {popular && <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Start coloring ${popular.title}, the popular picture`}
-            onPress={() => openDrawing(popular)}
-            style={[popularCard.container, { width: bannerWidth }]}
-          >
-            <Image
-              source={require('@/assets/images/canvas/popular-picture-background.png')}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              accessible={false}
-              pointerEvents="none"
-            />
-            <View style={popularCard.copy}>
-              <View>
-                <Text style={popularCard.title}>Popular pic</Text>
-                <Text style={popularCard.description}>Discover everyone&apos;s favorites.</Text>
-              </View>
-              <View style={popularCard.button}>
-                <Text style={popularCard.buttonLabel}>Start</Text>
-              </View>
-            </View>
-            <View style={popularCard.easel} pointerEvents="none">
-              <Image
-                source={require('@/assets/images/canvas/popular-picture-easel.png')}
-                style={StyleSheet.absoluteFill}
-                contentFit="fill"
-                accessible={false}
-              />
-              <View style={popularCard.drawing}>
-                <Artwork art={popular} outlineOnly />
-              </View>
-            </View>
-          </Pressable>}
-          {todayChallenge && (
-            <DailyChallengeCard
-              challenge={todayChallenge}
-              filled={progress[todayChallenge.id]}
-              streak={streak}
-              width={bannerWidth}
-              onPress={startDailyChallenge}
-            />
-          )}
-        </ScrollView>
+      {!myArt && (todayChallenge || events.length > 0) && (
+        <View style={canvasHeader.banners}>
+          <FeaturedCarousel width={bannerWidth}>
+            {[
+              ...events.map((event) => (
+                <EventCard key={event.id} event={event} onPress={() => router.push({ pathname: '/event', params: { eventId: event.id } })} />
+              )),
+              ...(todayChallenge ? [
+                <DailyChallengeCard
+                  key="daily-challenge"
+                  challenge={todayChallenge}
+                  filled={progress[todayChallenge.id]}
+                  streak={streak}
+                  width={bannerWidth}
+                  onPress={startDailyChallenge}
+                />,
+              ] : []),
+            ]}
+          </FeaturedCarousel>
+        </View>
       )}
       {myArt ? (
         <View accessibilityRole="tablist" style={historyStyles.filters}>
@@ -291,7 +234,12 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
                 key={id}
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
-                onPress={() => setHistoryFilter(id)}
+                onPress={() => {
+                  if (id === historyFilter) return;
+                  setHistoryFilter(id);
+                  setHistoryVisibleCount(HISTORY_PAGE_SIZE);
+                  listScroll.current?.scrollTo({ y: 0, animated: !reduceMotion });
+                }}
                 style={[historyStyles.segment, selected && historyStyles.selectedSegment]}
               >
                 <Text style={[historyStyles.segmentLabel, selected && historyStyles.selectedLabel]}>{label}</Text>
@@ -323,20 +271,18 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
           <Text style={s.sectionTitle}>Find your next happy moment</Text>
         </View>
       )}
-      <View style={[s.grid, { gap: gridGap }, myArt && historyStyles.grid]}>{artwork.map((art, index)=>{
+      <View style={[s.grid, { gap: gridGap }, myArt && historyStyles.grid]}>{visibleArtwork.flatMap((art, index) => {
         const filled = progress[art.id] ?? [];
         if (!myArt) {
-          const adSlot = CANVAS_AD_SLOTS.find(({ afterRows }) => index === afterRows * columns);
           const isNew = 'addedAt' in art && art.addedAt !== null && localDateKey(new Date(art.addedAt)) === today;
           const thumbnail = startedDrawings.get(art.id) ?? art;
           const painted = new Set(filled);
           const paintedCount = filled.length ? thumbnail.regions.filter(({ id }) => painted.has(id)).length : 0;
           const progressLabel = paintedCount ? `, ${Math.round(paintedCount / thumbnail.regions.length * 100)}% painted` : '';
           const newLabel = isNew ? ', added today' : '';
-          return (
-            <Fragment key={art.id}>
-            {showCanvasAds && adSlot && <MaxBanner key={adSlot.placement} placement={adSlot.placement} />}
+          const card = (
             <Pressable
+              key={art.id}
               accessibilityRole="button"
               accessibilityLabel={`${art.title}${newLabel}${progressLabel}`}
               onPress={() => openDrawing(paintedCount ? thumbnail : art)}
@@ -356,8 +302,17 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
                 </View>
               )}
             </Pressable>
-            </Fragment>
           );
+          if (showCanvasAds) {
+            const completedRows = (index + 1) / columns;
+            if (completedRows === 2) {
+              return [card, <AdBanner key="canvas_grid" placement="canvas_grid" />];
+            }
+            if (completedRows === 4) {
+              return [card, <AdBanner key="canvas_grid_middle" placement="canvas_grid_middle" />];
+            }
+          }
+          return card;
         }
 
         return (
@@ -374,6 +329,16 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
           </Pressable>
         );
       })}</View>
+      {myArt && historyVisibleCount < artwork.length && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Load more history pictures"
+          onPress={() => setHistoryVisibleCount((count) => count + HISTORY_PAGE_SIZE)}
+          style={historyStyles.loadMore}
+        >
+          <Text style={[historyStyles.segmentLabel, historyStyles.selectedLabel]}>Load more</Text>
+        </Pressable>
+      )}
       {artwork.length === 0 && gridStatus === 'loading' && (
         <View style={s.empty}><ActivityIndicator accessibilityLabel="Loading pictures" /></View>
       )}
@@ -387,7 +352,7 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
       )}
       {artwork.length === 0 && gridStatus === 'ready' && <View style={s.empty}>
         <Text style={[s.heroTitle, myArt && historyStyles.emptyTitle]}>
-          {myArt ? historyEmptyTitle : 'No pictures yet'}
+          {myArt ? historyEmptyTitle : 'No pictures available'}
         </Text>
         {myArt && historyFilter === 'in-progress' && (
           <Pressable accessibilityRole="button" onPress={() => router.navigate('/(tabs)')} style={historyStyles.emptyAction}>
@@ -400,13 +365,72 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
       )}
       {!myArt && artwork.length > 0 && paged.error && (
         <Pressable accessibilityRole="button" onPress={() => void paged.retry()} style={s.more}>
-          <Text style={s.count}>Couldn’t load more pictures. Tap to try again.</Text>
+          <Text style={s.count}>Couldn’t load pictures. Tap to try again.</Text>
         </Pressable>
       )}
       {!myArt && <Text style={s.footer}>Made for a slower, more colorful moment.</Text>}
+      </View>
     </ScrollView>
+    {!myArt && (canShowPrevious || canShowNext) && (
+      <View
+        pointerEvents="box-none"
+        style={[pagination.controls, { left: left + 24, right: right + 24 }]}
+      >
+        {canShowPrevious && (
+          <PaginationButton direction="previous" disabled={paged.loading} onPress={() => changePage(paged.previous)} />
+        )}
+        {canShowNext && (
+          <PaginationButton direction="next" disabled={paged.loading || paged.error} onPress={() => changePage(paged.next)} />
+        )}
+      </View>
+    )}
   </SafeAreaView>;
 }
+
+function PaginationButton({ direction, disabled, onPress }: {
+  direction: 'previous' | 'next';
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const isPrevious = direction === 'previous';
+  const label = isPrevious ? 'Previous' : 'Next';
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`${label} page`}
+      accessibilityState={{ disabled }}
+      activeOpacity={0.8}
+      disabled={disabled}
+      hitSlop={{ left: 4, right: 4 }}
+      onPress={onPress}
+      style={[pagination.button, pagination[direction], disabled && pagination.disabled]}
+    >
+      {isPrevious && <Ionicons name="chevron-back" size={22} color="#FFFFFF" accessible={false} />}
+      <Text numberOfLines={1} adjustsFontSizeToFit style={pagination.label}>{label}</Text>
+      {!isPrevious && <Ionicons name="chevron-forward" size={22} color="#FFFFFF" accessible={false} />}
+    </TouchableOpacity>
+  );
+}
+
+const pagination = StyleSheet.create({
+  controls: { position: 'absolute', bottom: 18, flexDirection: 'row', alignItems: 'center', gap: PAGINATION_GAP },
+  button: {
+    width: 108,
+    backgroundColor: '#3A3A3A',
+    minHeight: 48,
+    flexDirection: 'row',
+    flexShrink: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderRadius: 28,
+    paddingHorizontal: 4,
+  },
+  label: { flexShrink: 1, color: '#FFFFFF', fontFamily: 'Poppins-SemiBold', fontSize: 15 },
+  previous: {},
+  next: { marginLeft: 'auto' },
+  disabled: { opacity: 0.45, boxShadow: 'none' },
+});
 
 const canvasTile = StyleSheet.create({
   card: {
@@ -439,7 +463,7 @@ const canvasHeader = StyleSheet.create({
   title: { color: '#3A3A3A', fontFamily: 'Fraunces-Regular', fontSize: 32, lineHeight: 36 },
   actions: { flexDirection: 'row', gap: 6 },
   icon: { width: 39, height: 39 },
-  banners: { gap: BANNER_GAP, paddingTop: 23 },
+  banners: { paddingTop: 23 },
 });
 
 const historyStyles = StyleSheet.create({
@@ -476,6 +500,16 @@ const historyStyles = StyleSheet.create({
   },
   selectedLabel: { color: '#FFFFFF' },
   grid: { marginTop: 20 },
+  loadMore: {
+    alignSelf: 'center',
+    marginTop: 24,
+    minHeight: 48,
+    justifyContent: 'center',
+    backgroundColor: '#3A3A3A',
+    borderRadius: 24,
+    paddingVertical: 12,
+    paddingHorizontal: 28,
+  },
   card: {
     aspectRatio: 1,
     borderRadius: 20,
@@ -492,65 +526,4 @@ const historyStyles = StyleSheet.create({
   },
 });
 
-const popularCard = StyleSheet.create({
-  container: {
-    aspectRatio: 590 / 292,
-    minHeight: 158,
-    backgroundColor: '#FFF3E9',
-    borderRadius: POPULAR_CARD_RADIUS,
-    overflow: 'hidden',
-  },
-  copy: {
-    flex: 1,
-    width: '47%',
-    marginLeft: '6.8%',
-    paddingTop: '7.5%',
-    paddingBottom: '6.8%',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-  },
-  title: {
-    color: '#3A3A3A',
-    fontFamily: 'Poppins-SemiBold',
-    fontSize: 20,
-    lineHeight: 24,
-  },
-  description: {
-    color: '#838383',
-    fontFamily: 'Poppins-Regular',
-    fontSize: 15,
-    lineHeight: 18,
-    marginTop: 2,
-  },
-  button: {
-    backgroundColor: '#3A3A3A',
-    borderRadius: 24,
-    paddingHorizontal: 18,
-    paddingVertical: 5,
-    marginTop: 8,
-  },
-  buttonLabel: {
-    color: '#FFFFFF',
-    fontFamily: 'Poppins-Regular',
-    fontSize: 18,
-    lineHeight: 23,
-  },
-  easel: {
-    position: 'absolute',
-    right: '7.8%',
-    bottom: 0,
-    width: '40.3%',
-    aspectRatio: 238 / 266,
-  },
-  drawing: {
-    position: 'absolute',
-    top: '7.5%',
-    bottom: '29.7%',
-    left: '13.4%',
-    right: '13.4%',
-    borderBottomLeftRadius: 3,
-    borderBottomRightRadius: 3,
-    overflow: 'hidden',
-  },
-});
 const s=StyleSheet.create({screen:{flex:1,backgroundColor:'#FAF8F5'},content:{padding:24,paddingBottom:115,maxWidth:1000,width:'100%',alignSelf:'center'},heroTitle:{fontFamily:'Fraunces-Regular',fontSize:25,color:'#45435A',marginVertical:9},filters:{gap:4,paddingVertical:24},chip:{paddingHorizontal:12,paddingVertical:10,borderRadius:24},activeChip:{backgroundColor:'#77718F',borderRadius:24},chipText:{fontSize:14,color:'#838383',fontFamily:'Poppins-Medium'},section:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},sectionTitle:{fontFamily:'Poppins-SemiBold',fontSize:13,color:'#494554'},count:{fontSize:10,color:'#99909A'},grid:{flexDirection:'row',flexWrap:'wrap',gap:14,marginTop:18},empty:{paddingVertical:45,alignItems:'center',gap:15},more:{paddingVertical:22,alignItems:'center'},footer:{textAlign:'center',color:'#ADA5AF',fontSize:10,marginTop:35}});

@@ -8,7 +8,7 @@ import NoInternetScreen from '@/components/no-internet-screen';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useInAppUpdates } from '@/hooks/use-in-app-updates';
 import { InternetConnectionContext, useNetworkConnectivity } from '@/hooks/use-network-connectivity';
-import { initializeMaxAds } from '@/lib/max-ads';
+import { initializeAds } from '@/lib/ads';
 import { initRybbit, trackScreen } from '@/lib/rybbit';
 import * as Clarity from "@microsoft/react-native-clarity";
 import { useFonts } from 'expo-font';
@@ -39,8 +39,8 @@ export default function RootLayout() {
   }, [offline]);
 
   useEffect(() => {
-    void initializeMaxAds();
-  }, []);
+    if (isConnected !== false) void initializeAds();
+  }, [isConnected]);
 
   // Rybbit analytics: init once at startup (iOS / Android sites picked in lib/rybbit.ts), then a screen view per route.
   const pathname = usePathname();
@@ -102,6 +102,7 @@ export default function RootLayout() {
               />
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="achievements" />
+              <Stack.Screen name="event" />
               <Stack.Screen
                 name="drawing/index"
                 options={{

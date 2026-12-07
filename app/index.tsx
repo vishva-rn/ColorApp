@@ -1,13 +1,19 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import ReadySlide from '@/components/onboarding/ReadySlide';
+import { maybeShowStartupAd } from '@/lib/ads';
 import { getOnboardingPrefs } from '@/lib/onboarding-prefs';
 
 export default function Index() {
   const router = useRouter();
   const [completed, setCompleted] = useState<boolean | null>(null);
-  const openHome = useCallback(() => router.replace('/(tabs)'), [router]);
+  const openingHome = useRef(false);
+  const openHome = useCallback(() => {
+    if (openingHome.current) return;
+    openingHome.current = true;
+    void maybeShowStartupAd().finally(() => router.replace('/(tabs)'));
+  }, [router]);
 
   useEffect(() => {
     let active = true;

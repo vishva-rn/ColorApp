@@ -1,12 +1,11 @@
-import { type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 /**
  * Pinch-to-zoom + drag-to-pan container for the drawing canvas.
- * Android's ScrollView has no pinch zoom (maximumZoomScale is iOS-only), so the drawing screen
- * uses this on Android. Taps still reach the artwork: the pan only activates after the finger
+ * Used on both platforms to keep zoom and positioning consistent. Taps still reach the artwork: the pan only activates after the finger
  * moves, and when it does it cancels the tap so a drag never paints an area.
  */
 const MIN_SCALE = 1;
@@ -22,32 +21,50 @@ type Props = {
   children: ReactNode;
   /** width/height of the square canvas being zoomed */
   contentSize: number;
+  /** Hint coordinates normalized to the artwork (0–1). */
+  focusTarget?: { x: number; y: number };
   style?: StyleProp<ViewStyle>;
 };
 
-export default function ZoomableCanvas({ children, contentSize, style }: Props) {
+export default function ZoomableCanvas({ children, contentSize, focusTarget, style }: Props) {
+  const reduceMotion = useReducedMotion();
   const scale = useSharedValue(1);
   const x = useSharedValue(0);
   const y = useSharedValue(0);
   const startScale = useSharedValue(1);
   const startX = useSharedValue(0);
   const startY = useSharedValue(0);
+  const panStartX = useSharedValue(0);
+  const panStartY = useSharedValue(0);
   const focalX = useSharedValue(0);
   const focalY = useSharedValue(0);
   const viewW = useSharedValue(0);
   const viewH = useSharedValue(0);
 
+  useEffect(() => {
+    if (!focusTarget) return;
+    const nextScale = MAX_SCALE;
+    const nextX = clampOffset((0.5 - focusTarget.x) * contentSize * nextScale, nextScale, contentSize, viewW.value);
+    const nextY = clampOffset((0.5 - focusTarget.y) * contentSize * nextScale, nextScale, contentSize, viewH.value);
+    const duration = reduceMotion ? 0 : 350;
+    scale.value = withTiming(nextScale, { duration });
+    x.value = withTiming(nextX, { duration });
+    y.value = withTiming(nextY, { duration });
+  }, [contentSize, focusTarget, reduceMotion, scale, viewH, viewW, x, y]);
+
   const onLayout = (event: LayoutChangeEvent) => {
     viewW.value = event.nativeEvent.layout.width;
     viewH.value = event.nativeEvent.layout.height;
+    x.value = clampOffset(x.value, scale.value, contentSize, viewW.value);
+    y.value = clampOffset(y.value, scale.value, contentSize, viewH.value);
   };
 
   const settle = () => {
     'worklet';
     if (scale.value <= MIN_SCALE) {
       scale.value = withTiming(MIN_SCALE);
-      x.value = withTiming(0);
-      y.value = withTiming(0);
+      x.value = withTiming(clampOffset(x.value, MIN_SCALE, contentSize, viewW.value));
+      y.value = withTiming(clampOffset(y.value, MIN_SCALE, contentSize, viewH.value));
       return;
     }
     x.value = withTiming(clampOffset(x.value, scale.value, contentSize, viewW.value));
@@ -77,15 +94,15 @@ export default function ZoomableCanvas({ children, contentSize, style }: Props) 
 
   const pan = Gesture.Pan()
     .minDistance(8)
+    .maxPointers(1)
     .averageTouches(true)
     .onStart(() => {
-      startX.value = x.value;
-      startY.value = y.value;
+      panStartX.value = x.value;
+      panStartY.value = y.value;
     })
     .onUpdate((event) => {
-      if (scale.value <= MIN_SCALE) return;
-      x.value = clampOffset(startX.value + event.translationX, scale.value, contentSize, viewW.value);
-      y.value = clampOffset(startY.value + event.translationY, scale.value, contentSize, viewH.value);
+      x.value = clampOffset(panStartX.value + event.translationX, scale.value, contentSize, viewW.value);
+      y.value = clampOffset(panStartY.value + event.translationY, scale.value, contentSize, viewH.value);
     })
     .onEnd(() => settle());
 
@@ -105,5 +122,5 @@ export default function ZoomableCanvas({ children, contentSize, style }: Props) 
 }
 
 const styles = StyleSheet.create({
-  area: { flex: 1, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
+  area: { flex: 1, minHeight: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
 });

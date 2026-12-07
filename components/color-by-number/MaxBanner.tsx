@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { logMaxAdFailure, logMaxAds, maxBannerUnit, useMaxAds } from '@/lib/max-ads';
+import { logMaxAdFailure, logMaxAds, useMaxAds } from '@/lib/max-ads';
+import { trackEvent } from '@/lib/rybbit';
 
-type BannerPlacement = 'canvas_grid' | 'canvas_grid_middle' | 'canvas_grid_lower' | 'drawing_palette';
+export type BannerPlacement = 'canvas_grid' | 'canvas_grid_middle' | 'drawing_palette';
 type BannerState = 'loading' | 'loaded' | { retryDelay: number };
 
 const BANNER_WIDTH = 320;
@@ -26,14 +27,14 @@ export default function MaxBanner({ placement }: { placement: BannerPlacement })
     return () => subscription.remove();
   }, []);
 
-  if (!foreground || !max || !maxBannerUnit || width - left - right < BANNER_WIDTH) return null;
-  return <BannerSlot placement={placement} adUnitId={maxBannerUnit} max={max} />;
+  if (!foreground || !max || width - left - right < BANNER_WIDTH) return null;
+  return <BannerSlot placement={placement} adUnitId={max.units.banner} max={max.sdk} />;
 }
 
 function BannerSlot({ placement, adUnitId, max }: {
   placement: BannerPlacement;
   adUnitId: string;
-  max: NonNullable<ReturnType<typeof useMaxAds>>;
+  max: NonNullable<ReturnType<typeof useMaxAds>>['sdk'];
 }) {
   const [state, setState] = useState<BannerState>('loading');
   const loaded = state === 'loaded';
@@ -73,6 +74,7 @@ function BannerSlot({ placement, adUnitId, max }: {
         adaptiveBannerEnabled={false}
         autoRefresh={loaded}
         style={styles.banner}
+        onAdRevenuePaid={({ networkName }) => trackEvent('ad_shown', { provider: 'applovin', format: 'banner', placement, network: networkName, callback_source: 'revenue_paid' })}
         onAdLoaded={({ adUnitId, networkName }) => {
           setState((current) => current === 'loading' ? 'loaded' : current);
           logMaxAds('banner ready', { adUnitId, networkName, placement });

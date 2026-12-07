@@ -1,7 +1,8 @@
 {
   "name": "colorapp",
+  "packageManager": "yarn@1.22.22",
   "main": "expo-router/entry",
-  "version": "1.4",
+  "version": "1.5",
   "scripts": {
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
@@ -47,6 +48,7 @@
     "react-native-applovin-max": "9.6.0",
     "react-native-device-info": "^15.0.2",
     "react-native-gesture-handler": "~2.30.0",
+    "react-native-google-mobile-ads": "17.0.0",
     "react-native-reanimated": "4.2.1",
     "react-native-safe-area-context": "~5.6.0",
     "react-native-screens": "~4.23.0",

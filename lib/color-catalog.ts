@@ -295,6 +295,8 @@ export function refreshColorCatalog(force = false): Promise<void> {
 }
 
 export function reportCatalogCompletion(drawingId: string) {
+  // Seasonal drawings live outside catalog_drawings and its completion RPC.
+  if (drawingId.startsWith('event-')) return;
   readCache();
   if (!catalog.drawings.some(({ id }) => id === drawingId) && !cachedDrawings().some(({ id }) => id === drawingId)) return;
 

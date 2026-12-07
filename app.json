@@ -2,7 +2,7 @@
   "expo": {
     "name": "ColorApp",
     "slug": "ColorApp",
-    "version": "1.4",
+    "version": "1.5",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "colorapp",
@@ -13,6 +13,8 @@
       "bundleIdentifier": "com.PixelcolorPaint.app",
       "appStoreUrl": "https://apps.apple.com/app/id6761405516",
       "infoPlist": {
+        "GADApplicationIdentifier": "ca-app-pub-1399459842581447~8733908002",
+        "GADDelayAppMeasurementInit": true,
         "NSAppTransportSecurity": {
           "NSExceptionDomains": {
             "3.145.90.196": {
@@ -75,7 +77,7 @@
       }
     },
     "owner": "piyushexpo",
-    "runtimeVersion": "1.4",
+    "runtimeVersion": "1.5",
     "updates": {
       "url": "https://u.expo.dev/6adefd7c-76d3-47d6-9859-6c362ead9b56"
     }

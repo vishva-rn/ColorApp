@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { catalogKey, catalogUrl } from './catalog-config';
+import { fetchEventDrawing } from './coloring-events';
 import type { ArtGradient, ArtRegion, NumberArt } from './number-art';
 
 type DrawingRow = {
@@ -119,6 +120,13 @@ export function cachedDrawings(): FullDrawing[] {
 }
 
 async function fetchDrawing(id: string, signal?: AbortSignal): Promise<FullDrawing | null> {
+  if (id.startsWith('event-')) {
+    const drawing = await fetchEventDrawing(id, signal);
+    if (!drawing) return null;
+    const art = { ...drawing, categoryIds: [] };
+    writeCached(art);
+    return art;
+  }
   const response = await fetch(`${catalogUrl}/rest/v1/rpc/get_catalog_drawing`, {
     method: 'POST',
     headers: { apikey: catalogKey, 'Content-Type': 'application/json' },

@@ -1,5 +1,5 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +10,7 @@ import Artwork from '@/components/color-by-number/Artwork';
 import ColorSwatch, { SWATCH_GAP, SWATCH_SIZE } from '@/components/color-by-number/ColorSwatch';
 import DrawingComplete from '@/components/color-by-number/DrawingComplete';
 import DrawingLoading from '@/components/color-by-number/DrawingLoading';
-import MaxBanner from '@/components/color-by-number/MaxBanner';
+import AdBanner from '@/components/color-by-number/AdBanner';
 import ZoomableCanvas from '@/components/color-by-number/ZoomableCanvas';
 import type { FillRevealEnd, FillReveals } from '@/components/color-by-number/RegionFill';
 import { InternetConnectionContext } from '@/hooks/use-network-connectivity';
@@ -21,7 +21,8 @@ import type { NumberArt } from '@/lib/number-art';
 import { loadHintsRemaining, loadProgress, saveProgress, spendDrawingHint } from '@/lib/number-progress';
 import { getCachedDrawing, useCatalogDrawing } from '@/lib/catalog-drawing';
 import { getDrawingPreview } from '@/lib/drawing-preview';
-import { maybeShowInterstitial, showHintReward } from '@/lib/max-ads';
+import { maybeShowInterstitial, showHintReward } from '@/lib/ads';
+import { trackClick, trackEvent } from '@/lib/rybbit';
 
 const PALETTE_PADDING = 20;
 const SPEED_COLORER_LIMIT_MS = 5 * 60 * 1000;
@@ -92,6 +93,12 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
   const [selectedColor, setSelectedColor] = useState<number>();
   const [finishingColors, setFinishingColors] = useState<number[]>([]);
   const [hint, setHint] = useState<string>();
+  const hintTarget = useMemo(() => {
+    const region = art.regions.find(({ id }) => id === hint);
+    if (!region) return undefined;
+    const size = art.size ?? (art.outline ? 1024 : 300);
+    return { x: region.x / size, y: region.y / size };
+  }, [art, hint]);
   const [hintsRemaining, setHintsRemaining] = useState(loadHintsRemaining);
   const [requestingReward, setRequestingReward] = useState(false);
   const rewardPending = useRef(false);
@@ -228,6 +235,16 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
     painted.current = next;
     setFilled(next);
     persist(next);
+    if (next.length === art.regions.length) {
+      trackEvent('drawing_completed', {
+        drawing_id: art.id,
+        drawing_title: art.title,
+        drawing_type: challengeDate ? 'daily_challenge' : art.id.startsWith('event-') ? 'event' : 'catalog',
+        region_count: art.regions.length,
+        duration_seconds: Math.round((date.getTime() - openedAt) / 1000),
+        resumed: savedRegions.length > 0,
+      });
+    }
     setNotice('');
     if (id === hint) setHint(undefined);
     void Haptics.selectionAsync().catch(() => {});
@@ -251,6 +268,7 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
       setHintsRemaining(result.remaining);
       if (result.applied) {
         setHint(region.id);
+        trackEvent('hint_used', { drawing_id: art.id, region_id: region.id, source: 'free' });
         setNotice('');
       }
     } catch {
@@ -265,10 +283,14 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
     setNotice('Opening ad…');
     try {
       const result = await showHintReward();
+      trackEvent('hint_ad_result', { drawing_id: art.id, result });
       if (!focused.current) return;
       if (result === 'earned') {
         const region = art.regions.find((item) => item.color === selected && !painted.current.includes(item.id));
-        if (region) setHint(region.id);
+        if (region) {
+          setHint(region.id);
+          trackEvent('hint_used', { drawing_id: art.id, region_id: region.id, source: 'rewarded_ad' });
+        }
         setNotice('');
       } else if (result === 'unavailable') {
         setNotice('No ad available right now. Try again later.');
@@ -323,34 +345,22 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
             : `Hint, ${hintsRemaining} free ${hintsRemaining === 1 ? 'hint' : 'hints'} left`}
           accessibilityState={{ disabled: hintDisabled, busy: requestingReward }}
           disabled={hintDisabled}
-          onPress={needsRewardAd ? watchHintAd : showHint}
+          onPress={() => {
+            trackClick('drawing_hint', { drawing_id: art.id, source: needsRewardAd ? 'rewarded_ad' : 'free', hints_remaining: hintsRemaining });
+            if (needsRewardAd) void watchHintAd();
+            else showHint();
+          }}
           style={[s.icon, s.hintButton, hintDisabled && s.hintDisabled]}
         >
           <Ionicons name={hint ? 'bulb' : 'bulb-outline'} size={23} color="#5C431B" />
           <Text style={[s.hintCount, needsRewardAd && s.adsBadge]}>{needsRewardAd ? 'Ads' : hintsRemaining}</Text>
         </Pressable>
       </View>
-      {Platform.OS === 'android' ? (
-        // Android ScrollView has no pinch zoom (maximumZoomScale is iOS-only): pinch + pan via gesture-handler.
-        <ZoomableCanvas contentSize={canvasSize}>
+        <ZoomableCanvas contentSize={canvasSize} focusTarget={hintTarget}>
           <View ref={canvas} collapsable={false} style={[s.canvas, { width: canvasSize, height: canvasSize }]}>
             <Artwork art={art} filled={filled} selected={selected} hint={hint} onRegion={paint} reveals={reveals} onRevealEnd={finishReveal} />
           </View>
         </ZoomableCanvas>
-      ) : (
-        <ScrollView
-          style={s.canvasArea}
-          contentContainerStyle={s.canvasContent}
-          maximumZoomScale={3}
-          minimumZoomScale={1}
-          bouncesZoom
-          centerContent
-        >
-          <View ref={canvas} collapsable={false} style={[s.canvas, { width: canvasSize, height: canvasSize }]}>
-            <Artwork art={art} filled={filled} selected={selected} hint={hint} onRegion={paint} reveals={reveals} onRevealEnd={finishReveal} />
-          </View>
-        </ScrollView>
-      )}
       <View style={s.bottom}>
         {notice ? <Text accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text> : null}
         {saveError && (
@@ -388,7 +398,9 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
             ))}
           </ScrollView>
         )}
-        {!complete && isFocused && isConnected !== false && <MaxBanner placement="drawing_palette" />}
+        <View style={s.adSlot}>
+          {!complete && isFocused && isConnected !== false && <AdBanner placement="drawing_palette" />}
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -419,8 +431,7 @@ const s = StyleSheet.create({
   },
   adsBadge: { width: 30 },
   title: { fontFamily: 'Fraunces-Regular', fontSize: 21, color: '#494452' },
-  canvasArea: { flex: 1 },
-  canvasContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
+  adSlot: { height: 66, flexShrink: 0 },
   canvas: { backgroundColor: '#FFFFFF', borderRadius: 10, overflow: 'hidden' },
   bottom: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingVertical: 16 },
   palette: { paddingLeft: PALETTE_PADDING, paddingRight: PALETTE_PADDING - SWATCH_GAP },

@@ -1,20 +1,17 @@
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform, TurboModuleRegistry } from 'react-native';
 import type { AdDisplayFailedInfo, AdLoadFailedInfo } from 'react-native-applovin-max';
+import type { AdUnits } from './ad-settings';
+import { trackEvent } from './rybbit';
 
 type MaxSdk = typeof import('react-native-applovin-max');
 type Placement = 'drawing_open' | 'drawing_complete';
-
-const units = Platform.select({
-  ios: { banner: '7f52018f5956848b', interstitial: '891fd5119517c2ff', rewarded: '366f953240c1a0d1' },
-  android: { banner: '7f197e7357403506', interstitial: '24a0e175a2a2cbae', rewarded: '17d77e1933c68a2d' },
-});
 
 const APPLOVIN_SDK_KEY = 'W47oV8VE8nU_o-1oBwWB00-8zeTa7o4nJ6nhx9zSIou8leIb3t0r02NJgHiVZaaVdQ7z1JN2qWG0zTuhPVxU-S';
 const OPENS_PER_AD = 3;
 const INTERSTITIAL_COOLDOWN_MS = 120_000;
 const LOAD_RETRY_MS = 30_000;
-let sdk: MaxSdk | null = null;
+let ready: { sdk: MaxSdk; units: AdUnits } | null = null;
 let initialization: Promise<void> | undefined;
 let drawingOpens = 0;
 let lastInterstitial = -Infinity;
@@ -51,7 +48,7 @@ function subscribe(listener: () => void) {
 }
 
 export function useMaxAds() {
-  return useSyncExternalStore(subscribe, () => sdk, () => null);
+  return useSyncExternalStore(subscribe, () => ready, () => null);
 }
 
 function preloadFullscreen(format: 'interstitial' | 'rewarded', max: MaxSdk, adUnitId: string) {
@@ -62,12 +59,8 @@ function preloadFullscreen(format: 'interstitial' | 'rewarded', max: MaxSdk, adU
   };
 }
 
-export function initializeMaxAds() {
+export function initializeMaxAds(units: AdUnits) {
   if (initialization) return initialization;
-  if (!units) {
-    logMaxAds('SDK unavailable on this platform', { platform: Platform.OS });
-    return;
-  }
   const key = process.env.EXPO_PUBLIC_APPLOVIN_SDK_KEY?.trim() || APPLOVIN_SDK_KEY;
   if (!TurboModuleRegistry.get('AppLovinMAX')) {
     logMaxAds('Native SDK missing from this build', { platform: Platform.OS });
@@ -98,7 +91,7 @@ export function initializeMaxAds() {
       });
       load('startup');
     }
-    sdk = max;
+    ready = { sdk: max, units };
     notifyListeners();
   })().catch((error: unknown) => {
     logMaxAds('SDK initialization failed', { error });
@@ -106,8 +99,6 @@ export function initializeMaxAds() {
   });
   return initialization;
 }
-
-export const maxBannerUnit = units?.banner;
 
 export async function maybeShowInterstitial(placement: Placement) {
   if (placement === 'drawing_open') {
@@ -117,8 +108,8 @@ export async function maybeShowInterstitial(placement: Placement) {
       return;
     }
   }
-  if (!sdk || !units || fullscreenBusy || AppState.currentState !== 'active') {
-    logMaxAds('interstitial skipped', { placement, sdkReady: Boolean(sdk), fullscreenBusy, appState: AppState.currentState });
+  if (!ready || fullscreenBusy || AppState.currentState !== 'active') {
+    logMaxAds('interstitial skipped', { placement, sdkReady: Boolean(ready), fullscreenBusy, appState: AppState.currentState });
     return;
   }
   if (Date.now() - lastInterstitial < INTERSTITIAL_COOLDOWN_MS) {
@@ -126,6 +117,7 @@ export async function maybeShowInterstitial(placement: Placement) {
     return;
   }
 
+  const { sdk, units } = ready;
   const { InterstitialAd } = sdk;
   const id = units.interstitial;
   const reload = preloadFullscreen('interstitial', sdk, id);
@@ -151,6 +143,7 @@ export async function maybeShowInterstitial(placement: Placement) {
       InterstitialAd.addAdDisplayedEventListener(({ adUnitId }) => {
         if (adUnitId !== id) return;
         logMaxAds('interstitial displayed', { placement });
+        trackEvent('ad_shown', { provider: 'applovin', format: 'interstitial', placement });
         clearTimeout(startTimer);
         drawingOpens = 0;
         lastInterstitial = Date.now();
@@ -176,10 +169,11 @@ export async function maybeShowInterstitial(placement: Placement) {
 }
 
 export async function showHintReward(): Promise<'earned' | 'dismissed' | 'unavailable'> {
-  if (!sdk || !units || fullscreenBusy || AppState.currentState !== 'active') {
-    logMaxAds('rewarded skipped', { sdkReady: Boolean(sdk), fullscreenBusy, appState: AppState.currentState });
+  if (!ready || fullscreenBusy || AppState.currentState !== 'active') {
+    logMaxAds('rewarded skipped', { sdkReady: Boolean(ready), fullscreenBusy, appState: AppState.currentState });
     return 'unavailable';
   }
+  const { sdk, units } = ready;
   const { RewardedAd } = sdk;
   const id = units.rewarded;
   const reload = preloadFullscreen('rewarded', sdk, id);
@@ -208,6 +202,7 @@ export async function showHintReward(): Promise<'earned' | 'dismissed' | 'unavai
       RewardedAd.addAdDisplayedEventListener(({ adUnitId }) => {
         if (adUnitId !== id) return;
         logMaxAds('rewarded displayed', { adUnitId });
+        trackEvent('ad_shown', { provider: 'applovin', format: 'rewarded', placement: 'extra_hint' });
         clearTimeout(startTimer);
       });
       RewardedAd.addAdReceivedRewardEventListener(({ adUnitId }) => { if (adUnitId === id) earned = true; });

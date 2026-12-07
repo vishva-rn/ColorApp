@@ -42,6 +42,7 @@ export function queueCatalogCompletion(drawingId: string) {
 }
 
 export async function syncCatalogCompletions(drawings: NumberArt[], signal: AbortSignal) {
+  drawings = drawings.filter(({ id }) => !id.startsWith('event-'));
   const current = loadState();
   const progress = loadProgress();
   for (const drawing of drawings) {

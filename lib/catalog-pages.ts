@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { catalogKey, catalogUrl } from './catalog-config';
 import type { ArtRegion, NumberArt } from './number-art';
 
-export const CATALOG_PAGE_SIZE = 24;
+export const CATALOG_PAGE_SIZE = 20;
 
 type LightRow = {
   id: string;
@@ -77,75 +77,80 @@ async function fetchCatalogPage(category: string | null, offset: number) {
   return { rows: rows.map((row) => ({ ...row, ...byId.get(row.id) })), total };
 }
 
-type PageState = {
-  category: string | null | undefined;
-  rows: PageRow[];
-  total: number | null;
+type CatalogPage = { rows: PageRow[]; total: number };
+type CatalogState = {
+  category: string | null;
+  page: number;
+  pages: Partial<Record<number, CatalogPage>>;
   loading: boolean;
   error: boolean;
 };
-const emptyState: PageState = { category: undefined, rows: [], total: null, loading: false, error: false };
-const pendingState: PageState = { ...emptyState, loading: true };
+const emptyRows: PageRow[] = [];
 
-/**
- * Pages through the published catalog for one category (null = All).
- * `loadMore` is safe to call repeatedly (e.g. on every scroll event): it does nothing while a page is
- * in flight, after an error, or once everything is loaded. Responses for a previous category are discarded.
- */
+/** Fetches pages on demand and keeps visited pages for the current category. */
 export function usePagedDrawings(category: string | null, labels: Map<string, string>, enabled = true) {
-  const [state, setState] = useState<PageState>(emptyState);
-  const live = useRef(state);
+  const [state, setState] = useState<CatalogState | null>(null);
   const request = useRef(0);
 
-  const commit = useCallback((next: PageState) => {
-    live.current = next;
-    setState(next);
-  }, []);
-
-  const loadPage = useCallback(async (reset: boolean) => {
+  const loadPage = useCallback(async (page: number, reset = false) => {
     if (!enabled) return;
-    const current = live.current;
-    const exhausted = current.total !== null && current.rows.length >= current.total;
-    if (!reset && (current.category !== category || current.loading || current.error || exhausted)) return;
     const id = ++request.current;
-    const offset = reset ? 0 : current.rows.length;
-    commit(reset ? { ...pendingState, category } : { ...current, loading: true, error: false });
+    const offset = (page - 1) * CATALOG_PAGE_SIZE;
+    setState((current) => ({
+      category,
+      page,
+      pages: !reset && current?.category === category ? current.pages : {},
+      loading: true,
+      error: false,
+    }));
     try {
-      const page = await fetchCatalogPage(category, offset);
+      const result = await fetchCatalogPage(category, offset);
       if (id !== request.current) return;
-      const base = reset ? [] : live.current.rows;
-      const seen = new Set(base.map((row) => row.id));
-      commit({
-        category,
-        rows: [...base, ...page.rows.filter((row) => !seen.has(row.id))],
-        total: page.total,
+      setState((current) => current && {
+        ...current,
+        pages: { ...current.pages, [page]: result },
         loading: false,
-        error: false,
       });
     } catch {
       if (id !== request.current) return;
-      commit({ ...live.current, loading: false, error: true });
+      setState((current) => current && { ...current, loading: false, error: true });
     }
-  }, [category, enabled, commit]);
+  }, [category, enabled]);
 
   useEffect(() => {
-    void loadPage(true);
+    void loadPage(1, true);
     return () => { request.current += 1; };
   }, [loadPage]);
 
-  // Show loading for the selected category in the render before its fetch effect runs.
-  const selectedPage = state.category === category ? state : pendingState;
-  const visible = enabled ? selectedPage : emptyState;
-  const items = useMemo(() => visible.rows.map((row) => toItem(row, labels)), [visible.rows, labels]);
-  const hasMore = visible.total === null || visible.rows.length < visible.total;
-  const loadMore = useCallback(() => loadPage(false), [loadPage]);
-  const refresh = useCallback(() => loadPage(true), [loadPage]);
-  const retry = useCallback(() => {
-    if (!enabled) return;
-    if (live.current.category !== category || live.current.rows.length === 0) return loadPage(true);
-    commit({ ...live.current, error: false });
-    return loadPage(false);
-  }, [category, enabled, loadPage, commit]);
+  const current = enabled && state?.category === category ? state : null;
+  const page = current?.page ?? 1;
+  const result = current?.pages[page];
+  const rows = result?.rows ?? emptyRows;
+  const total = result?.total ?? null;
+  const loading = enabled && (current?.loading ?? true);
+  const error = current?.error ?? false;
+  const items = useMemo(() => rows.map((row) => toItem(row, labels)), [rows, labels]);
+  const hasMore = total !== null && page * CATALOG_PAGE_SIZE < total;
 
-  return { items, total: visible.total, loading: visible.loading, error: visible.error, hasMore, loadMore, retry, refresh };
+  function showCachedPage(target: number) {
+    if (current?.pages[target]) setState({ ...current, page: target, error: false });
+  }
+
+  function next() {
+    if (!current || loading || error || !hasMore) return;
+    const target = page + 1;
+    if (current.pages[target]) showCachedPage(target);
+    else void loadPage(target);
+  }
+
+  function previous() {
+    if (!loading && page > 1) showCachedPage(page - 1);
+  }
+
+  const retry = useCallback(() => {
+    if (!result) return loadPage(page);
+  }, [loadPage, page, result]);
+  const refresh = useCallback(() => loadPage(1, true), [loadPage]);
+
+  return { items, page, total, loading, error, hasMore, next, previous, retry, refresh };
 }
