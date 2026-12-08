@@ -28,11 +28,11 @@ const PALETTE_PADDING = 20;
 const SPEED_COLORER_LIMIT_MS = 5 * 60 * 1000;
 
 export default function Drawing() {
-  const { artId } = useLocalSearchParams<{ artId?: string }>();
-  return <DrawingPage key={artId} artId={artId} />;
+  const { artId, rewardCompleted } = useLocalSearchParams<{ artId?: string; rewardCompleted?: string }>();
+  return <DrawingPage key={artId} artId={artId} rewardCompleted={rewardCompleted === '1'} />;
 }
 
-function DrawingPage({ artId }: { artId?: string }) {
+function DrawingPage({ artId, rewardCompleted }: { artId?: string; rewardCompleted: boolean }) {
   const router = useRouter();
   const [preview] = useState(() => getDrawingPreview(artId));
   const [savedRegions] = useState(() => artId ? loadProgress()[artId] ?? [] : []);
@@ -49,19 +49,20 @@ function DrawingPage({ artId }: { artId?: string }) {
   const remote = useCatalogDrawing(artId, Boolean(known) || Boolean(challenge) || status === 'loading');
   const art = known ?? remote.art;
   const alreadyFinished = Boolean(art?.regions.every(({ id }) => savedRegions.includes(id)));
+  const isMystery = artId?.startsWith('mystery_') === true;
   const openCanvas = useCallback(() => {
     if (openingAdStarted.current) return;
     openingAdStarted.current = true;
-    if (alreadyFinished) {
+    if (alreadyFinished || rewardCompleted || isMystery) {
       setOpening(false);
       return;
     }
     void maybeShowInterstitial('drawing_open').finally(() => setOpening(false));
-  }, [alreadyFinished]);
+  }, [alreadyFinished, rewardCompleted, isMystery]);
   const loading = !!artId && !art && (status === 'loading' || (!challenge && remote.status === 'loading'));
   const unavailable = (status === 'unavailable' && remote.status !== 'ready') || (!known && !challenge && remote.status === 'unavailable');
   if (loading || (art && opening)) {
-    return <DrawingLoading art={art ?? preview} filled={savedRegions} canOpen={!!art} onContinue={openCanvas} />;
+    return <DrawingLoading showMysteryCover={isMystery && !alreadyFinished} art={isMystery && !alreadyFinished ? undefined : art ?? preview} filled={savedRegions} canOpen={!!art} onContinue={openCanvas} />;
   }
   if (!art) {
     return (
@@ -358,7 +359,7 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
       </View>
         <ZoomableCanvas contentSize={canvasSize} focusTarget={hintTarget}>
           <View ref={canvas} collapsable={false} style={[s.canvas, { width: canvasSize, height: canvasSize }]}>
-            <Artwork art={art} filled={filled} selected={selected} hint={hint} onRegion={paint} reveals={reveals} onRevealEnd={finishReveal} />
+            <Artwork art={art} mystery={art.id.startsWith('mystery_') && (!complete || Object.keys(reveals).length > 0)} filled={filled} selected={selected} hint={hint} onRegion={paint} reveals={reveals} onRevealEnd={finishReveal} />
           </View>
         </ZoomableCanvas>
       <View style={s.bottom}>

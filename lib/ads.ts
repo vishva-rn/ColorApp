@@ -46,9 +46,9 @@ export async function maybeShowInterstitial(placement: 'drawing_open' | 'drawing
   }, placement);
 }
 
-export function showHintReward() {
-  if (provider === 'applovin') return max.showHintReward();
-  if (provider === 'google') return showGoogleReward();
+export function showHintReward(placement = 'extra_hint') {
+  if (provider === 'applovin') return max.showHintReward(placement);
+  if (provider === 'google') return showGoogleReward(placement);
   return Promise.resolve('unavailable' as const);
 }
 

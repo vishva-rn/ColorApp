@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -8,6 +8,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { eventDrawingArtwork, fetchColoringEvent, fetchEventDrawings, type ColoringEvent, type EventDrawing } from '@/lib/coloring-events';
 import Artwork from '@/components/color-by-number/Artwork';
 import { loadProgress } from '@/lib/number-progress';
+import { fetchAdPlacement, useAdPlacement } from '@/lib/ad-placements';
+import { initializeAds, showHintReward } from '@/lib/ads';
+import { setDrawingPreview } from '@/lib/drawing-preview';
+import { selectEventRewardDrawings } from '@/lib/event-rewards';
+import { trackClick, trackEvent } from '@/lib/rybbit';
 
 export default function EventPage() {
   const { eventId } = useLocalSearchParams<{ eventId?: string }>();
@@ -23,6 +28,38 @@ function EventGallery({ eventId }: { eventId?: string }) {
   const [error, setError] = useState(false);
   const [width, setWidth] = useState(0);
   const [progress, setProgress] = useState(loadProgress);
+  const rewardsEnabled = useAdPlacement('event_drawing_reward', true);
+  const rewardDrawings = useMemo(() => selectEventRewardDrawings(drawings), [drawings]);
+  const rewardPending = useRef(false);
+  const [rewardDrawingId, setRewardDrawingId] = useState<string | null>(null);
+
+  function openDrawing(drawing: EventDrawing, rewardCompleted = false) {
+    setDrawingPreview(eventDrawingArtwork(drawing));
+    router.push({ pathname: '/drawing', params: { artId: drawing.id, rewardCompleted: rewardCompleted ? '1' : '0' } });
+  }
+
+  async function handleDrawingPress(drawing: EventDrawing) {
+    if (rewardPending.current) return;
+    trackClick('event_drawing', { drawing_id: drawing.id, event_id: eventId ?? null, placement: 'event_drawing_reward', reward_enabled: rewardsEnabled && rewardDrawings.has(drawing.id) });
+    if (!rewardsEnabled || !rewardDrawings.has(drawing.id)) { openDrawing(drawing); return; }
+    rewardPending.current = true;
+    setRewardDrawingId(drawing.id);
+    try {
+      if (!await fetchAdPlacement('event_drawing_reward')) { openDrawing(drawing); return; }
+      await initializeAds();
+      trackEvent('reward_ad_requested', { drawing_id: drawing.id, event_id: eventId ?? null, placement: 'event_drawing_reward' });
+      const result = await showHintReward('event_drawing_reward');
+      trackEvent('reward_ad_result', { drawing_id: drawing.id, event_id: eventId ?? null, placement: 'event_drawing_reward', result });
+      if (result === 'earned') openDrawing(drawing, true);
+      else if (result === 'unavailable') Alert.alert('Ad not ready', 'Please try again in a moment.');
+    } catch {
+      trackEvent('reward_ad_result', { drawing_id: drawing.id, event_id: eventId ?? null, placement: 'event_drawing_reward', result: 'error' });
+      Alert.alert('Ad not ready', 'Please try again in a moment.');
+    } finally {
+      rewardPending.current = false;
+      setRewardDrawingId(null);
+    }
+  }
   useFocusEffect(useCallback(() => {
     setProgress(loadProgress());
   }, []));
@@ -71,10 +108,14 @@ function EventGallery({ eventId }: { eventId?: string }) {
             const filledCount = drawing.regions.filter(({ id }) => painted.has(id)).length;
             const complete = drawing.regions.length > 0 && filledCount === drawing.regions.length;
             const percentage = drawing.regions.length ? Math.floor(filledCount / drawing.regions.length * 100) : 0;
+            const requiresReward = rewardsEnabled && rewardDrawings.has(drawing.id);
             return (
-            <Pressable key={drawing.id} accessibilityRole="button" accessibilityLabel={`${drawing.title}, ${complete ? 'completed' : `${percentage}% complete`}`} onPress={() => router.push({ pathname: '/drawing', params: { artId: drawing.id } })} style={[styles.tile, { width: (width - 12) / 2 }]}>
+            <Pressable key={drawing.id} accessibilityRole="button" accessibilityLabel={`${drawing.title}, ${complete ? 'completed' : `${percentage}% complete`}${requiresReward ? ', watch ad to open' : ''}`} disabled={rewardDrawingId !== null} accessibilityState={{ disabled: rewardDrawingId !== null, busy: rewardDrawingId === drawing.id }} onPress={() => void handleDrawingPress(drawing)} style={[styles.tile, { width: (width - 12) / 2 }]}>
               <View pointerEvents="none" style={styles.preview}>
                 <Artwork art={eventDrawingArtwork(drawing)} filled={filled} outlineOnly={filledCount === 0} hideNumbers />
+                {requiresReward && <View style={styles.playBadge}>
+                  {rewardDrawingId === drawing.id ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Ionicons name="play" size={18} color="#FFFFFF" accessible={false} />}
+                </View>}
               </View>
               <Text style={styles.tileTitle}>{drawing.title}</Text>
               <Text style={[styles.progressLabel, complete && styles.completedLabel]}>{complete ? 'Completed' : `${percentage}% complete`}</Text>
@@ -106,6 +147,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tile: { padding: 8, borderRadius: 16, backgroundColor: '#FFFFFF' },
   preview: { width: '100%', aspectRatio: 1, borderRadius: 10 },
+  playBadge: { position: 'absolute', right: 6, bottom: 6, width: 34, height: 34, borderRadius: 17, backgroundColor: '#3A3A3A', alignItems: 'center', justifyContent: 'center' },
   tileTitle: { fontFamily: 'Poppins-Medium', fontSize: 12, marginTop: 6, color: '#3A3A3A' },
   progressLabel: { fontFamily: 'Poppins-Regular', fontSize: 11, color: '#68616B', marginTop: 4 },
   completedLabel: { color: '#36634E' },

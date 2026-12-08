@@ -13,6 +13,7 @@ type LightRow = {
   size: number | null;
   line_width: number | null;
   added_at: string | null;
+  mystery_date: string | null;
 };
 
 type VectorThumbnail = { id: string; regions: ArtRegion[]; palette: string[] };
@@ -20,6 +21,7 @@ type PageRow = LightRow & Partial<Pick<VectorThumbnail, 'regions' | 'palette'>>;
 
 export type CatalogListItem = NumberArt & {
   addedAt: string | null;
+  mysteryDate: string | null;
 };
 
 function outlineSource(path: string | null) {
@@ -39,12 +41,13 @@ function toItem(row: PageRow, labels: Map<string, string>): CatalogListItem {
     regions: row.regions ?? [],
     outline: outlineSource(row.outline_path),
     addedAt: row.added_at,
+    mysteryDate: row.mystery_date,
   };
 }
 
 async function fetchCatalogPage(category: string | null, offset: number) {
   const endpoint = `${catalogUrl}/rest/v1/catalog_drawings`;
-  const columns = 'id,title,category_id,outline_path,size,line_width,added_at';
+  const columns = 'id,title,category_id,outline_path,size,line_width,added_at,mystery_date';
   const query = new URLSearchParams({
     select: columns,
     is_published: 'eq.true',

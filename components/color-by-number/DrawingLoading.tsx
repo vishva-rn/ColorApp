@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { Image } from 'expo-image';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -12,9 +13,10 @@ const MAX_OUTLINE_WAIT_MS = 1800;
 const FULL_BAR_HOLD_MS = 100;
 
 export default function DrawingLoading({
-  art, filled, canOpen, onContinue,
+  art, filled, canOpen, onContinue, showMysteryCover = false,
 }: {
   art?: NumberArt;
+  showMysteryCover?: boolean;
   filled: string[];
   canOpen: boolean;
   onContinue: () => void;
@@ -93,7 +95,9 @@ export default function DrawingLoading({
       <StatusBar style="dark" />
       <View style={{ width: cardWidth }}>
         <View style={styles.card} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {art && (
+          {showMysteryCover ? (
+            <Image source={require('@/assets/images/canvas/mystery-question-marks.png')} style={styles.art} contentFit="contain" accessible={false} />
+          ) : art && (
             <View style={styles.art}>
               <Artwork
                 art={art}
@@ -109,7 +113,7 @@ export default function DrawingLoading({
           style={[styles.track, { width: trackWidth }]}
           accessible
           accessibilityRole="progressbar"
-          accessibilityLabel={art ? `Loading ${art.title}` : 'Loading picture'}
+          accessibilityLabel={showMysteryCover ? 'Loading Mystery drawing' : art ? `Loading ${art.title}` : 'Loading picture'}
           accessibilityState={{ busy: true }}
         >
           <Animated.View style={[styles.fill, { transform: [{ translateX }] }]} />

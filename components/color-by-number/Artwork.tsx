@@ -12,6 +12,7 @@ export type ArtworkProps = {
   preview?: boolean;
   outlineOnly?: boolean;
   hideNumbers?: boolean;
+  mystery?: boolean;
   selected?: number;
   hint?: string;
   onRegion?: (id: string, event: GestureResponderEvent) => void;
@@ -23,9 +24,9 @@ export type RegionPressProps = {
   onPress?: (event: GestureResponderEvent) => void;
 };
 
-export default function Artwork({art, filled=[], preview=false, outlineOnly=false, hideNumbers=false, selected, hint, onRegion, reveals, onRevealEnd, onOutlineSettled}: ArtworkProps) {
+export default function Artwork({art, filled=[], preview=false, outlineOnly=false, hideNumbers=false, mystery=false, selected, hint, onRegion, reveals, onRevealEnd, onOutlineSettled}: ArtworkProps) {
   const gradientPrefix = `art-${useId().replace(/[^\w-]/g, '')}`;
-  if (art.outline != null) return <PageArtwork key={art.outline.uri} art={art} filled={filled} preview={preview} outlineOnly={outlineOnly} hideNumbers={hideNumbers} selected={selected} hint={hint} onRegion={onRegion} reveals={reveals} onRevealEnd={onRevealEnd} onOutlineSettled={onOutlineSettled}/>;
+  if (art.outline != null) return <PageArtwork key={art.outline.uri} art={art} filled={filled} preview={preview} outlineOnly={outlineOnly} hideNumbers={hideNumbers} mystery={mystery} selected={selected} hint={hint} onRegion={onRegion} reveals={reveals} onRevealEnd={onRevealEnd} onOutlineSettled={onOutlineSettled}/>;
   const lineColor = art.lineWidth === undefined ? '#A4A3AA' : '#332D39';
   const stroke = preview && !art.gradients ? '#FFFFFF70' : lineColor;
   const strokeWidth = preview && !art.gradients ? 0.7 : art.lineWidth ?? 0.85;

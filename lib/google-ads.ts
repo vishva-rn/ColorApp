@@ -135,5 +135,5 @@ async function showGoogleAd(ad?: FullscreenAd, onOpened?: () => void, placement?
 }
 
 export const showGoogleInterstitial = (onOpened: () => void, placement: string) => showGoogleAd(ready?.interstitial, onOpened, placement);
-export const showGoogleReward = () => showGoogleAd(ready?.rewarded, undefined, 'extra_hint');
+export const showGoogleReward = (placement = 'extra_hint') => showGoogleAd(ready?.rewarded, undefined, placement);
 export const showGoogleAppOpen = () => showGoogleAd(ready?.appOpen, undefined, 'startup');

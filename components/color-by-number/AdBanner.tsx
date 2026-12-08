@@ -5,16 +5,17 @@ import { googleRequestOptions, useGoogleAds } from '@/lib/google-ads';
 import { trackEvent } from '@/lib/rybbit';
 import MaxBanner, { type BannerPlacement } from './MaxBanner';
 
-export default function AdBanner({ placement }: { placement: BannerPlacement }) {
+export default function AdBanner({ placement, large = false }: { placement: BannerPlacement; large?: boolean }) {
   const google = useGoogleAds();
   return google
-    ? <GoogleBanner google={google} placement={placement} />
+    ? <GoogleBanner google={google} placement={placement} large={large} />
     : <MaxBanner placement={placement} />;
 }
 
-function GoogleBanner({ google, placement }: {
+function GoogleBanner({ google, placement, large }: {
   google: NonNullable<ReturnType<typeof useGoogleAds>>;
   placement: BannerPlacement;
+  large: boolean;
 }) {
   const { width } = useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
@@ -25,12 +26,13 @@ function GoogleBanner({ google, placement }: {
   }, []);
 
   if (!foreground || width - left - right < 320) return null;
-  return <GoogleBannerSlot google={google} placement={placement} />;
+  return <GoogleBannerSlot google={google} placement={placement} large={large} />;
 }
 
-function GoogleBannerSlot({ google, placement }: {
+function GoogleBannerSlot({ google, placement, large }: {
   google: NonNullable<ReturnType<typeof useGoogleAds>>;
   placement: BannerPlacement;
+  large: boolean;
 }) {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>('loading');
   const { BannerAd, BannerAdSize } = google.sdk;
@@ -43,13 +45,13 @@ function GoogleBannerSlot({ google, placement }: {
   const loaded = status === 'loaded';
   return (
     <View
-      style={[styles.row, !loaded ? styles.loading : placement === 'drawing_palette' ? styles.drawing : styles.canvas]}
+      style={[styles.row, !loaded ? styles.loading : placement === 'onboarding_category_banner' ? styles.onboarding : placement === 'drawing_palette' ? styles.drawing : styles.canvas]}
       pointerEvents={loaded ? 'auto' : 'none'}
       accessibilityElementsHidden={!loaded}
     >
       <BannerAd
         unitId={google.bannerId}
-        size={BannerAdSize.BANNER}
+        size={large ? BannerAdSize.LARGE_BANNER : BannerAdSize.BANNER}
         requestOptions={googleRequestOptions}
         onAdImpression={() => trackEvent('ad_shown', { provider: 'google', format: 'banner', placement, test_ad: __DEV__ })}
         onAdLoaded={() => {
@@ -69,5 +71,6 @@ const styles = StyleSheet.create({
   row: { width: '100%', alignItems: 'center' },
   loading: { position: 'absolute', top: 0, left: 0, opacity: 0 },
   drawing: { marginTop: 16 },
+  onboarding: { paddingVertical: 0 },
   canvas: { paddingVertical: 12 },
 });

@@ -168,7 +168,7 @@ export async function maybeShowInterstitial(placement: Placement) {
   }
 }
 
-export async function showHintReward(): Promise<'earned' | 'dismissed' | 'unavailable'> {
+export async function showHintReward(placement = 'extra_hint'): Promise<'earned' | 'dismissed' | 'unavailable'> {
   if (!ready || fullscreenBusy || AppState.currentState !== 'active') {
     logMaxAds('rewarded skipped', { sdkReady: Boolean(ready), fullscreenBusy, appState: AppState.currentState });
     return 'unavailable';
@@ -202,7 +202,7 @@ export async function showHintReward(): Promise<'earned' | 'dismissed' | 'unavai
       RewardedAd.addAdDisplayedEventListener(({ adUnitId }) => {
         if (adUnitId !== id) return;
         logMaxAds('rewarded displayed', { adUnitId });
-        trackEvent('ad_shown', { provider: 'applovin', format: 'rewarded', placement: 'extra_hint' });
+        trackEvent('ad_shown', { provider: 'applovin', format: 'rewarded', placement });
         clearTimeout(startTimer);
       });
       RewardedAd.addAdReceivedRewardEventListener(({ adUnitId }) => { if (adUnitId === id) earned = true; });
@@ -213,7 +213,7 @@ export async function showHintReward(): Promise<'earned' | 'dismissed' | 'unavai
         finish('unavailable');
       });
       try {
-        RewardedAd.showAd(id, 'extra_hint');
+        RewardedAd.showAd(id, placement);
       } catch (error) {
         logMaxAds('rewarded show error', { error });
         finish('unavailable');

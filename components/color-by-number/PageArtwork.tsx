@@ -61,7 +61,7 @@ function HintHand({cx, cy, box}: {cx: number; cy: number; box: number}) {
  *  - the number sits at the deepest point inside each region, sized so it never leaves the region
  * Same props as <Artwork/>, so the screens that use it need no new logic.
  */
-export default function PageArtwork({art, filled=[], preview=false, outlineOnly=false, hideNumbers=false, selected, hint, onRegion, reveals, onRevealEnd, onOutlineSettled}: ArtworkProps) {
+export default function PageArtwork({art, filled=[], preview=false, outlineOnly=false, hideNumbers=false, mystery=false, selected, hint, onRegion, reveals, onRevealEnd, onOutlineSettled}: ArtworkProps) {
   const size = art.size ?? 1024;
   const gradientPrefix = `page-${useId().replace(/[^\w-]/g, '')}`;
   const [box, setBox] = useState(0);
@@ -69,7 +69,7 @@ export default function PageArtwork({art, filled=[], preview=false, outlineOnly=
   const [outlineDisplayed, setOutlineDisplayed] = useState(false);
   const painted = new Set(filled);
   const hintRegion = hint ? art.regions.find(r => r.id === hint) : undefined;
-  const outline = art.outline && !outlineFailed ? (
+  const outline = !mystery && art.outline && !outlineFailed ? (
     <Image
       source={art.outline}
       cachePolicy="memory-disk"
@@ -111,7 +111,7 @@ export default function PageArtwork({art, filled=[], preview=false, outlineOnly=
           : hint===region.id ? '#F9DEA5'
           : selected===region.color ? '#DCE0F5' : '#FFFFFF';
         return <G<RegionPressProps> key={region.id} onPress={onRegion ? (event) => onRegion(region.id, event) : undefined}>
-          <Path d={region.path} fill={fill} fillRule="evenodd" stroke={!outlineDisplayed || !outline ? '#332D39' : undefined} strokeWidth={size / 400} />
+          <Path d={region.path} fill={fill} fillRule="evenodd" stroke={mystery ? undefined : !outlineDisplayed || !outline ? '#332D39' : undefined} strokeWidth={size / 400} />
           {reveal && <RegionFill region={region} color={color} gradientId={gradientId} size={size} reveal={reveal} onEnd={onRevealEnd} />}
         </G>;
       })}
@@ -121,7 +121,7 @@ export default function PageArtwork({art, filled=[], preview=false, outlineOnly=
     </View>}
     {!preview && !hideNumbers && <View pointerEvents="none" style={{position:'absolute',left:0,top:0,width:'100%',height:'100%'}}>
       <Svg width="100%" height="100%" viewBox={`0 0 ${size} ${size}`}>
-        {art.regions.filter(r=>!painted.has(r.id) && (r.r ?? 0)>=8).map(region=>{
+        {art.regions.filter(r=>!painted.has(r.id) && (r.r ?? 0)>=8 && (!mystery || r.color===selected || r.id===hint)).map(region=>{
           const fs = Math.max(14, Math.min(34, (region.r ?? 10) * 1.15));
           return <SvgText key={region.id} x={region.x} y={region.y} dy={fs*0.35} textAnchor="middle"
             fontSize={fs} fontWeight="600" fill={region.color===selected ? '#3F37A0' : '#6F6C78'}>{region.color}</SvgText>;

@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { logMaxAdFailure, logMaxAds, useMaxAds } from '@/lib/max-ads';
 import { trackEvent } from '@/lib/rybbit';
 
-export type BannerPlacement = 'canvas_grid' | 'canvas_grid_middle' | 'drawing_palette';
+export type BannerPlacement = 'canvas_grid' | 'canvas_grid_middle' | 'drawing_palette' | 'onboarding_category_banner';
 type BannerState = 'loading' | 'loaded' | { retryDelay: number };
 
 const BANNER_WIDTH = 320;
@@ -58,7 +58,7 @@ function BannerSlot({ placement, adUnitId, max }: {
 
   if (typeof state === 'object') return null;
   const { AdView, AdFormat, ErrorCode } = max;
-  const rowStyle = placement === 'drawing_palette' ? styles.drawingRow : styles.galleryRow;
+  const rowStyle = placement === 'onboarding_category_banner' ? styles.onboardingRow : placement === 'drawing_palette' ? styles.drawingRow : styles.galleryRow;
   return (
     // Keep the native ad mounted at its full size while taking the loading row out of layout.
     <View
@@ -97,5 +97,6 @@ const styles = StyleSheet.create({
   loadingRow: { position: 'absolute', top: 0, left: 0, opacity: 0 },
   galleryRow: { paddingVertical: 12 },
   drawingRow: { marginTop: 16 },
+  onboardingRow: { paddingVertical: 0 },
   banner: { width: BANNER_WIDTH, height: 50 },
 });

@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { refreshColorCatalog, useColorCatalog } from '@/lib/color-catalog';
 
 import { ArtSelectionOption } from './ArtSelectionOption';
 import { OnboardingHeader } from './OnboardingHeader';
-import { OnboardingNextButton } from './OnboardingNextButton';
+import AdBanner from '@/components/color-by-number/AdBanner';
+import { useAdPlacement } from '@/lib/ad-placements';
 
 interface Props {
   onNext: () => void;
@@ -17,6 +20,8 @@ interface Props {
 export default function CategorySlide({ onNext, onSkip, onSelectCategory }: Props) {
   const { status, categories } = useColorCatalog();
   const [selectedId, setSelectedId] = useState<string>();
+  const isFocused = useIsFocused();
+  const bannerEnabled = useAdPlacement('onboarding_category_banner', isFocused);
   const selected = categories.find((category) => category.id === selectedId)
     ?? categories.find((category) => category.id === 'people')
     ?? categories[0];
@@ -33,7 +38,7 @@ export default function CategorySlide({ onNext, onSkip, onSelectCategory }: Prop
       <ScrollView
         className="flex-1"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={{ paddingBottom: 24 }}
       >
         <View className="px-7 mt-8">
           <Text className="text-[33px] font-mersin-mediumitalic text-[#3A3A3A] leading-[42px]">
@@ -65,7 +70,29 @@ export default function CategorySlide({ onNext, onSkip, onSelectCategory }: Prop
         </View>
       </ScrollView>
 
-      <OnboardingNextButton onPress={handleNext} />
+      <View style={styles.footer}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Continue"
+          onPress={handleNext}
+          activeOpacity={0.8}
+          style={styles.continueButton}
+        >
+          <Text style={styles.continueLabel}>Continue</Text>
+          <Ionicons name="arrow-forward" size={22} color="#FFFFFF" accessible={false} />
+        </TouchableOpacity>
+        {isFocused && bannerEnabled && <AdBanner placement="onboarding_category_banner" large />}
+      </View>
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  footer: { width: '100%', flexShrink: 0, paddingTop: 12, backgroundColor: '#FAF8F5' },
+  continueButton: {
+    alignSelf: 'stretch', marginHorizontal: 24, height: 54, borderRadius: 28,
+    backgroundColor: '#000000', flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: 10,
+  },
+  continueLabel: { fontFamily: 'Poppins-SemiBold', color: '#FFFFFF', fontSize: 16 },
+});
