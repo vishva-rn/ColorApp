@@ -5,7 +5,7 @@ import type { AdUnits } from './ad-settings';
 import { trackEvent } from './rybbit';
 
 type MaxSdk = typeof import('react-native-applovin-max');
-type Placement = 'drawing_open' | 'drawing_complete';
+type Placement = 'drawing_open' | 'drawing_complete' | 'drawing_complete_back' | 'drawing_save';
 
 const APPLOVIN_SDK_KEY = 'W47oV8VE8nU_o-1oBwWB00-8zeTa7o4nJ6nhx9zSIou8leIb3t0r02NJgHiVZaaVdQ7z1JN2qWG0zTuhPVxU-S';
 const OPENS_PER_AD = 3;
@@ -100,21 +100,22 @@ export function initializeMaxAds(units: AdUnits) {
   return initialization;
 }
 
-export async function maybeShowInterstitial(placement: Placement) {
+export async function maybeShowInterstitial(placement: Placement): Promise<boolean> {
+  let shown = false;
   if (placement === 'drawing_open') {
     drawingOpens = Math.min(drawingOpens + 1, OPENS_PER_AD);
     if (drawingOpens < OPENS_PER_AD) {
       logMaxAds('interstitial skipped', { placement, reason: 'drawing count', opens: drawingOpens, required: OPENS_PER_AD });
-      return;
+      return false;
     }
   }
   if (!ready || fullscreenBusy || AppState.currentState !== 'active') {
     logMaxAds('interstitial skipped', { placement, sdkReady: Boolean(ready), fullscreenBusy, appState: AppState.currentState });
-    return;
+    return false;
   }
-  if (Date.now() - lastInterstitial < INTERSTITIAL_COOLDOWN_MS) {
+  if (placement === 'drawing_open' && Date.now() - lastInterstitial < INTERSTITIAL_COOLDOWN_MS) {
     logMaxAds('interstitial skipped', { placement, reason: 'cooldown' });
-    return;
+    return false;
   }
 
   const { sdk, units } = ready;
@@ -125,7 +126,7 @@ export async function maybeShowInterstitial(placement: Placement) {
   try {
     const ready = await InterstitialAd.isAdReady(id);
     logMaxAds('interstitial readiness checked', { adUnitId: id, placement, ready });
-    if (!ready || AppState.currentState !== 'active') return;
+    if (!ready || AppState.currentState !== 'active') return false;
     await new Promise<void>((resolve) => {
       function finish() {
         clearTimeout(startTimer);
@@ -143,8 +144,9 @@ export async function maybeShowInterstitial(placement: Placement) {
       InterstitialAd.addAdDisplayedEventListener(({ adUnitId }) => {
         if (adUnitId !== id) return;
         logMaxAds('interstitial displayed', { placement });
-        trackEvent('ad_shown', { provider: 'applovin', format: 'interstitial', placement });
+        trackEvent('ad_impression', { provider: 'applovin', format: 'interstitial', placement });
         clearTimeout(startTimer);
+        shown = true;
         drawingOpens = 0;
         lastInterstitial = Date.now();
       });
@@ -166,6 +168,7 @@ export async function maybeShowInterstitial(placement: Placement) {
   } finally {
     fullscreenBusy = false;
   }
+  return shown;
 }
 
 export async function showHintReward(placement = 'extra_hint'): Promise<'earned' | 'dismissed' | 'unavailable'> {
@@ -202,10 +205,14 @@ export async function showHintReward(placement = 'extra_hint'): Promise<'earned'
       RewardedAd.addAdDisplayedEventListener(({ adUnitId }) => {
         if (adUnitId !== id) return;
         logMaxAds('rewarded displayed', { adUnitId });
-        trackEvent('ad_shown', { provider: 'applovin', format: 'rewarded', placement });
+        trackEvent('ad_impression', { provider: 'applovin', format: 'rewarded', placement });
         clearTimeout(startTimer);
       });
-      RewardedAd.addAdReceivedRewardEventListener(({ adUnitId }) => { if (adUnitId === id) earned = true; });
+      RewardedAd.addAdReceivedRewardEventListener(({ adUnitId }) => {
+        if (adUnitId !== id) return;
+        earned = true;
+        trackEvent('ad_reward_granted', { provider: 'applovin', format: 'rewarded', placement });
+      });
       RewardedAd.addAdHiddenEventListener(({ adUnitId }) => { if (adUnitId === id) finish(earned ? 'earned' : 'dismissed'); });
       RewardedAd.addAdFailedToDisplayEventListener((error) => {
         if (error.adUnitId !== id) return;

@@ -100,7 +100,7 @@ async function showGoogleAd(ad?: FullscreenAd, onOpened?: () => void, placement?
       let earned = false;
       const unsubscribe = [
         ad.addAdEventListener(sdk.AdEventType.IMPRESSION, () => {
-          trackEvent('ad_shown', {
+          trackEvent('ad_impression', {
             provider: 'google',
             format: ad === rewarded ? 'rewarded' : ad === ready?.appOpen ? 'app_open' : 'interstitial',
             placement: placement ?? 'unknown',
@@ -115,7 +115,10 @@ async function showGoogleAd(ad?: FullscreenAd, onOpened?: () => void, placement?
         ad.addAdEventListener(sdk.AdEventType.ERROR, () => finish('unavailable')),
       ];
       if (ad === rewarded) {
-        unsubscribe.push(rewarded.addAdEventListener(sdk.RewardedAdEventType.EARNED_REWARD, () => { earned = true; }));
+        unsubscribe.push(rewarded.addAdEventListener(sdk.RewardedAdEventType.EARNED_REWARD, () => {
+          earned = true;
+          trackEvent('ad_reward_granted', { provider: 'google', format: 'rewarded', placement: placement ?? 'unknown' });
+        }));
       }
       const timer = setTimeout(() => finish('unavailable'), 4_000);
       function finish(result: 'earned' | 'dismissed' | 'unavailable') {

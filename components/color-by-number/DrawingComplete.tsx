@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View,
   useWindowDimensions,
@@ -12,6 +12,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 
 import type { NumberArt } from '@/lib/number-art';
+import { trackEvent } from '@/lib/rybbit';
+import { fetchAdPlacement } from '@/lib/ad-placements';
+import { maybeShowInterstitial } from '@/lib/ads';
 import Artwork from './Artwork';
 
 const actions = [
@@ -31,12 +34,13 @@ function inviteMessage() {
   return ['Ready to relax? Come color with me in PixelColor! 🎨', ...links].join('\n');
 }
 
-export default function DrawingComplete({ art, filled, earnedStreak, onBack, onRetryProgress }: {
+export default function DrawingComplete({ art, filled, earnedStreak, onBack, onRetryProgress, onShown }: {
   art: NumberArt;
   filled: string[];
   earnedStreak?: number;
   onBack: () => void;
   onRetryProgress?: () => void;
+  onShown?: () => void;
 }) {
   const { width, height } = useWindowDimensions();
   const imageSize = Math.min(width - 44, height * (earnedStreak ? 0.45 : 0.53), 540);
@@ -48,6 +52,12 @@ export default function DrawingComplete({ art, filled, earnedStreak, onBack, onR
   const [laidOut, setLaidOut] = useState(false);
   const [settledOutline, setSettledOutline] = useState<string>();
   const ready = laidOut && (!art.outline || settledOutline === art.outline.uri);
+  // Completion interstitial: starts as soon as this screen is on screen.
+  useEffect(() => {
+    const timer = setTimeout(() => onShown?.(), 600);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const filename = `pixelcolor-${art.id.replace(/[^a-zA-Z0-9_-]/g, '-')}.png`;
 
   async function perform(action: Action) {
@@ -103,7 +113,17 @@ export default function DrawingComplete({ art, filled, earnedStreak, onBack, onR
         } else {
           await MediaLibrary.saveToLibraryAsync(imageUri);
         }
+        trackEvent('drawing_saved', {
+          drawing_id: art.id,
+          drawing_title: art.title,
+          drawing_type: art.id.startsWith('daily_') ? 'daily_challenge' : art.id.startsWith('event-') ? 'event' : art.id.startsWith('mystery_') ? 'mystery' : 'catalog',
+          region_count: art.regions.length,
+        });
         setStatus('Saved to your photos.');
+        // Supabase ad_placements: placement 'drawing_save_interstitial' (true/false per platform).
+        if (await fetchAdPlacement('drawing_save_interstitial')) {
+          await maybeShowInterstitial('drawing_save').catch(() => {});
+        }
       } else {
         const sharing = await import('expo-sharing');
         if (await sharing.isAvailableAsync()) {

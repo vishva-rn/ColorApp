@@ -74,7 +74,7 @@ function BannerSlot({ placement, adUnitId, max }: {
         adaptiveBannerEnabled={false}
         autoRefresh={loaded}
         style={styles.banner}
-        onAdRevenuePaid={({ networkName }) => trackEvent('ad_shown', { provider: 'applovin', format: 'banner', placement, network: networkName, callback_source: 'revenue_paid' })}
+        onAdRevenuePaid={({ networkName }) => trackEvent('ad_impression', { provider: 'applovin', format: 'banner', placement, network: networkName, callback_source: 'revenue_paid' })}
         onAdLoaded={({ adUnitId, networkName }) => {
           setState((current) => current === 'loading' ? 'loaded' : current);
           logMaxAds('banner ready', { adUnitId, networkName, placement });

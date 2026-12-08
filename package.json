@@ -2,7 +2,7 @@
   "name": "colorapp",
   "packageManager": "yarn@1.22.22",
   "main": "expo-router/entry",
-  "version": "1.3",
+  "version": "1.6",
   "scripts": {
     "postinstall": "node ./scripts/patch-google-mobile-ads.js",
     "start": "expo start",

@@ -21,7 +21,7 @@ import type { NumberArt } from '@/lib/number-art';
 import { loadHintsRemaining, loadProgress, saveProgress, spendDrawingHint } from '@/lib/number-progress';
 import { getCachedDrawing, useCatalogDrawing } from '@/lib/catalog-drawing';
 import { getDrawingPreview } from '@/lib/drawing-preview';
-import { maybeShowInterstitial, showHintReward } from '@/lib/ads';
+import { decideCompletionAds, maybeShowInterstitial, showHintReward } from '@/lib/ads';
 import { trackClick, trackEvent } from '@/lib/rybbit';
 
 const PALETTE_PADDING = 20;
@@ -104,6 +104,14 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
   const [requestingReward, setRequestingReward] = useState(false);
   const rewardPending = useRef(false);
   const leaving = useRef(false);
+  const completionAds = useRef<Promise<boolean> | null>(null);
+  const completionScreenAd = useRef<Promise<void> | null>(null);
+  // Counted once per completion in this visit; reopened finished drawings never get completion ads.
+  const getCompletionAds = () => {
+    if (savedRegions.length >= (art?.regions.length ?? 0)) return Promise.resolve(false);
+    completionAds.current ??= decideCompletionAds();
+    return completionAds.current;
+  };
   const [earnedStreak, setEarnedStreak] = useState<number>();
   const [notice, setNotice] = useState('');
   const [saveError, setSaveError] = useState(false);
@@ -114,6 +122,10 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
   const [openedAt] = useState(Date.now);
   const uninterrupted = useRef(true);
   const lastPaint = useRef<{ date: Date; completion?: { focused: boolean; fast: boolean } } | null>(null);
+  const drawingType = art.id.startsWith('daily_') || challengeDate ? 'daily_challenge' : art.id.startsWith('event-') ? 'event' : art.id.startsWith('mystery_') ? 'mystery' : 'catalog';
+  const analytics = { drawing_id: art.id, drawing_title: art.title, drawing_type: drawingType, region_count: art.regions.length };
+  const finishedRef = useRef(savedRegions.length >= art.regions.length);
+  const startedFilled = useRef(savedRegions.length);
   const reduceMotion = useReducedMotion();
   const filledIds = new Set(filled);
   const regionCounts = new Map<number, number>();
@@ -141,6 +153,17 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
   const completingColor = swatches.some(({ finishing }) => finishing);
   const needsRewardAd = hintsRemaining === 0;
   const hintDisabled = complete || hint !== undefined || requestingReward;
+
+  useEffect(() => {
+    if (savedRegions.length < art.regions.length) trackEvent('drawing_started', { ...analytics, resumed: savedRegions.length > 0, filled_regions: savedRegions.length });
+    return () => {
+      if (finishedRef.current) return;
+      const done = painted.current.length;
+      const props = { ...analytics, filled_regions: done, progress_percent: Math.round(done / art.regions.length * 100), duration_seconds: Math.round((Date.now() - openedAt) / 1000) };
+      trackEvent('drawing_abandoned', { ...props, colored_this_visit: done - startedFilled.current });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     focused.current = isFocused;
@@ -237,11 +260,9 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
     setFilled(next);
     persist(next);
     if (next.length === art.regions.length) {
+      finishedRef.current = true;
       trackEvent('drawing_completed', {
-        drawing_id: art.id,
-        drawing_title: art.title,
-        drawing_type: challengeDate ? 'daily_challenge' : art.id.startsWith('event-') ? 'event' : 'catalog',
-        region_count: art.regions.length,
+        ...analytics,
         duration_seconds: Math.round((date.getTime() - openedAt) / 1000),
         resumed: savedRegions.length > 0,
       });
@@ -309,19 +330,24 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
   if (complete && !completingColor) {
     return (
       <DrawingComplete
+        onShown={() => {
+          if (completionScreenAd.current) return;
+          completionScreenAd.current = getCompletionAds().then((due) => {
+            if (due) return maybeShowInterstitial('drawing_complete');
+          });
+        }}
         art={art}
         filled={filled}
         earnedStreak={earnedStreak}
         onBack={() => {
           if (leaving.current) return;
           leaving.current = true;
-          if (savedRegions.length >= art.regions.length) {
-            goBack();
-            return;
-          }
-          void maybeShowInterstitial('drawing_complete').finally(() => {
-            if (focused.current) goBack();
-          });
+          // Wait for the completion-screen ad (if any) to close, then the back ad on due completions.
+          void (completionScreenAd.current ?? Promise.resolve())
+            .then(() => getCompletionAds())
+            .then((due) => (due ? maybeShowInterstitial('drawing_complete_back') : undefined))
+            .catch(() => {})
+            .finally(() => { if (focused.current) goBack(); });
         }}
         onRetryProgress={saveError ? () => persist(filled) : undefined}
       />

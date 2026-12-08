@@ -1,4 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { fetchAdPlacement } from './ad-placements';
 import { fetchAdSettings } from './ad-settings';
 import { initializeGoogleAds, showGoogleAppOpen, showGoogleInterstitial, showGoogleReward, waitForGoogleAppOpen } from './google-ads';
 import * as max from './max-ads';
@@ -35,15 +37,45 @@ export function initializeAds() {
   return initialization;
 }
 
-export async function maybeShowInterstitial(placement: 'drawing_open' | 'drawing_complete') {
+type InterstitialPlacement = 'drawing_open' | 'drawing_complete' | 'drawing_complete_back' | 'drawing_save';
+
+async function showInterstitialNow(placement: InterstitialPlacement): Promise<boolean> {
   if (provider === 'applovin') return max.maybeShowInterstitial(placement);
-  if (provider !== 'google') return;
-  if (placement === 'drawing_open' && ++drawingOpens < 3) return;
-  if (Date.now() - lastInterstitial < 120_000) return;
-  await showGoogleInterstitial(() => {
+  if (provider !== 'google') return false;
+  if (placement === 'drawing_open' && ++drawingOpens < 3) return false;
+  if (placement === 'drawing_open' && Date.now() - lastInterstitial < 120_000) return false;
+  const result = await showGoogleInterstitial(() => {
     drawingOpens = 0;
     lastInterstitial = Date.now();
   }, placement);
+  return result !== 'unavailable';
+}
+
+/**
+ * Drawing-complete rule: ad on the 1st completion ever, then after every 2 more
+ * (completions 1, 3, 5, 7 ...). The count is saved on the phone so it survives restarts.
+ * If the ad could not load, the count is kept so the next completion tries again.
+ */
+const COMPLETION_KEY = 'ads.drawingCompletionCount';
+
+/**
+ * Fixed drawing-complete pattern, by completion number only:
+ * ad on completion 1, 3, 5, 7 ... (first one, then every 2 completions).
+ * No cooldown, no carry-over: the count always advances, whether or not the ad loaded.
+ */
+export async function maybeShowInterstitial(placement: InterstitialPlacement) {
+  await showInterstitialNow(placement);
+}
+
+/** Counts ONE completion and returns whether it gets ads (completion 1, 3, 5 ... and Supabase flag on). */
+export async function decideCompletionAds(): Promise<boolean> {
+  const count = (Number(await AsyncStorage.getItem(COMPLETION_KEY).catch(() => null)) || 0) + 1;
+  await AsyncStorage.setItem(COMPLETION_KEY, String(count)).catch(() => {});
+  const due = count % 2 === 1;
+  // Supabase ad_placements: placement 'drawing_complete_interstitial' (true/false per platform).
+  const enabled = due && await fetchAdPlacement('drawing_complete_interstitial');
+  console.info('[Ads] drawing_complete', { completion: count, due, enabled });
+  return enabled;
 }
 
 export function showHintReward(placement = 'extra_hint') {

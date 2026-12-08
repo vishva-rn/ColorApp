@@ -53,7 +53,7 @@ function GoogleBannerSlot({ google, placement, large }: {
         unitId={google.bannerId}
         size={large ? BannerAdSize.LARGE_BANNER : BannerAdSize.BANNER}
         requestOptions={googleRequestOptions}
-        onAdImpression={() => trackEvent('ad_shown', { provider: 'google', format: 'banner', placement, test_ad: __DEV__ })}
+        onAdImpression={() => trackEvent('ad_impression', { provider: 'google', format: 'banner', placement, test_ad: __DEV__ })}
         onAdLoaded={() => {
           if (__DEV__) console.info('[Google Ads] Banner loaded', placement);
           setStatus('loaded');

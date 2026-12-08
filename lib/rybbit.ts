@@ -61,12 +61,19 @@ export type RybbitEventProperties = Record<string, string | number | boolean | n
 /** Fire-and-forget custom event with a platform dimension for iOS/Android reporting. */
 export function trackEvent(name: string, properties?: RybbitEventProperties) {
   if (!name.trim()) return;
+  const payload = { ...properties, platform: Platform.OS };
   void initRybbit()
-    .then((ready) => {
-      if (!ready) return;
-      return rybbit.event(name, { ...properties, platform: Platform.OS });
+    .then(async (ready) => {
+      if (!ready) {
+        console.warn(`[Rybbit] event NOT sent (analytics not initialized): ${name}`, payload);
+        return;
+      }
+      await rybbit.event(name, payload);
+      console.log(`[Rybbit] event sent: ${name}`, payload);
     })
-    .catch(() => {});
+    .catch((error) => {
+      console.warn(`[Rybbit] event failed: ${name}`, payload, error);
+    });
 }
 
 function toClickEventName(name: string) {
