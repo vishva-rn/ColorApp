@@ -17,7 +17,6 @@ export type EventDrawing = {
   size: number;
   line_width: number | null;
 } & Pick<NumberArt, 'palette' | 'regions'>;
-export const EVENT_PAGE_SIZE = 6;
 
 async function request<T>(table: string, query: URLSearchParams, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${catalogUrl}/rest/v1/${table}?${query}`, {
@@ -50,11 +49,17 @@ export function fetchColoringEvent(id: string, signal?: AbortSignal) {
   }), signal).then((rows) => rows[0] ?? null);
 }
 
-export function fetchEventDrawings(eventId: string, offset: number, signal?: AbortSignal) {
-  return request<EventDrawing[]>('event_drawings', new URLSearchParams({
-    select: 'id,title,preview_url,outline_url,size,line_width,palette,regions', event_id: `eq.${eventId}`,
-    order: 'sort_order.asc,id.asc', offset: String(offset), limit: String(EVENT_PAGE_SIZE + 1),
-  }), signal);
+export async function fetchEventDrawings(eventId: string, signal?: AbortSignal) {
+  const drawings: EventDrawing[] = [];
+  const batchSize = 100;
+  while (true) {
+    const rows = await request<EventDrawing[]>('event_drawings', new URLSearchParams({
+      select: 'id,title,preview_url,outline_url,size,line_width,palette,regions', event_id: `eq.${eventId}`,
+      order: 'sort_order.asc,id.asc', offset: String(drawings.length), limit: String(batchSize),
+    }), signal);
+    drawings.push(...rows);
+    if (rows.length < batchSize) return drawings;
+  }
 }
 
 export function eventDrawingArtwork(row: EventDrawing): NumberArt {

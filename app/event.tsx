@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { EVENT_PAGE_SIZE, eventDrawingArtwork, fetchColoringEvent, fetchEventDrawings, type ColoringEvent, type EventDrawing } from '@/lib/coloring-events';
+import { eventDrawingArtwork, fetchColoringEvent, fetchEventDrawings, type ColoringEvent, type EventDrawing } from '@/lib/coloring-events';
 import Artwork from '@/components/color-by-number/Artwork';
 import { loadProgress } from '@/lib/number-progress';
 
@@ -18,11 +18,9 @@ function EventGallery({ eventId }: { eventId?: string }) {
   const router = useRouter();
   const [event, setEvent] = useState<ColoringEvent | null>(null);
   const [drawings, setDrawings] = useState<EventDrawing[]>([]);
-  const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [hasMore, setHasMore] = useState(false);
   const [width, setWidth] = useState(0);
   const [progress, setProgress] = useState(loadProgress);
   useFocusEffect(useCallback(() => {
@@ -39,24 +37,19 @@ function EventGallery({ eventId }: { eventId?: string }) {
       if (!current) {
         setEvent(null);
         setDrawings([]);
-        setHasMore(false);
         return;
       }
-      const rows = await fetchEventDrawings(eventId, page * EVENT_PAGE_SIZE, controller.signal);
+      const rows = await fetchEventDrawings(eventId, controller.signal);
       if (controller.signal.aborted) return;
       setEvent(current);
-      setHasMore(rows.length > EVENT_PAGE_SIZE);
-      setDrawings((previous) => {
-        const merged = page === 0 ? [] : previous;
-        return [...new Map([...merged, ...rows.slice(0, EVENT_PAGE_SIZE)].map((row) => [row.id, row])).values()];
-      });
+      setDrawings(rows);
     })().catch(() => {
       if (!controller.signal.aborted) setError(true);
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [eventId, page, attempt]);
+  }, [eventId, attempt]);
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -98,7 +91,6 @@ function EventGallery({ eventId }: { eventId?: string }) {
           <Text style={styles.description}>Couldn’t load the drawings.</Text>
           <Pressable accessibilityRole="button" onPress={() => setAttempt((value) => value + 1)} style={styles.button}><Text style={styles.buttonText}>Try again</Text></Pressable>
         </View>}
-        {!loading && !error && hasMore && <Pressable accessibilityRole="button" onPress={() => { setLoading(true); setPage((value) => value + 1); }} style={styles.button}><Text style={styles.buttonText}>Load more</Text></Pressable>}
       </ScrollView>
     </SafeAreaView>
   );

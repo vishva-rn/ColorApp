@@ -13,13 +13,13 @@ export function initializeAds() {
   const platform = Platform.OS;
   if (platform !== 'ios' && platform !== 'android') return;
   initialization ??= (async () => {
-    const settings = await fetchAdSettings(platform);
-    // Debug uses demo units, but follows the same startup fetch sequence.
-    if (__DEV__ && platform === 'ios') {
+    // Both native platforms use Google demo units in debug, without remote config.
+    if (__DEV__) {
       provider = 'google';
-      await initializeGoogleAds(settings?.units);
+      await initializeGoogleAds();
       return;
     }
+    const settings = await fetchAdSettings(platform);
     if (!settings) {
       initialization = undefined;
       return;

@@ -133,7 +133,7 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
       })
     : paged.items;
   const visibleArtwork = myArt ? artwork.slice(0, historyVisibleCount) : artwork;
-  const canShowPrevious = paged.page > 1;
+  const canShowPrevious = paged.page > 1 && !paged.loading;
   const canShowNext = paged.hasMore && artwork.length > 0;
 
   function changePage(move: () => void) {
@@ -368,14 +368,8 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
           <Text style={s.count}>Couldn’t load pictures. Tap to try again.</Text>
         </Pressable>
       )}
-      {!myArt && <Text style={s.footer}>Made for a slower, more colorful moment.</Text>}
-      </View>
-    </ScrollView>
     {!myArt && (canShowPrevious || canShowNext) && (
-      <View
-        pointerEvents="box-none"
-        style={[pagination.controls, { left: left + 24, right: right + 24 }]}
-      >
+      <View style={pagination.controls}>
         {canShowPrevious && (
           <PaginationButton direction="previous" disabled={paged.loading} onPress={() => changePage(paged.previous)} />
         )}
@@ -384,6 +378,9 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
         )}
       </View>
     )}
+      {!myArt && <Text style={s.footer}>Made for a slower, more colorful moment.</Text>}
+      </View>
+    </ScrollView>
   </SafeAreaView>;
 }
 
@@ -413,7 +410,7 @@ function PaginationButton({ direction, disabled, onPress }: {
 }
 
 const pagination = StyleSheet.create({
-  controls: { position: 'absolute', bottom: 18, flexDirection: 'row', alignItems: 'center', gap: PAGINATION_GAP },
+  controls: { marginTop: 24, flexDirection: 'row', alignItems: 'center', gap: PAGINATION_GAP },
   button: {
     width: 108,
     backgroundColor: '#3A3A3A',

@@ -6,6 +6,8 @@ export type AdUnits = {
   interstitial: string;
   rewarded: string;
   appOpen?: string;
+  rewardedInterstitial?: string;
+  native?: string;
 };
 
 type AdSettings = { provider: 'google' | 'applovin'; units: AdUnits };
@@ -15,13 +17,14 @@ const fields = [
   'google_ads_enabled', 'google_banner_id', 'google_interstitial_id',
   'google_rewarded_id', 'google_app_open_id', 'applovin_banner_id',
   'applovin_interstitial_id', 'applovin_rewarded_id',
+  'google_rewarded_interstitial_id', 'google_native_id',
 ];
 
-function parseSettings(row: unknown, platform: Platform): AdSettings | null {
+function parseSettings(row: unknown): AdSettings | null {
   if (!row || typeof row !== 'object') return null;
   const values = row as Record<string, unknown>;
   if (typeof values.google_ads_enabled !== 'boolean') return null;
-  const provider = platform === 'ios' && values.google_ads_enabled ? 'google' : 'applovin';
+  const provider = values.google_ads_enabled ? 'google' : 'applovin';
   const pattern = provider === 'google' ? /^ca-app-pub-\d+\/\d+$/ : /^[0-9a-f]{16}$/;
   const banner = values[`${provider}_banner_id`];
   const interstitial = values[`${provider}_interstitial_id`];
@@ -34,6 +37,8 @@ function parseSettings(row: unknown, platform: Platform): AdSettings | null {
     units: {
       banner, interstitial, rewarded,
       appOpen: provider === 'google' && typeof appOpen === 'string' && pattern.test(appOpen) ? appOpen : undefined,
+      rewardedInterstitial: provider === 'google' && typeof values.google_rewarded_interstitial_id === 'string' && pattern.test(values.google_rewarded_interstitial_id) ? values.google_rewarded_interstitial_id : undefined,
+      native: provider === 'google' && typeof values.google_native_id === 'string' && pattern.test(values.google_native_id) ? values.google_native_id : undefined,
     },
   };
 }
@@ -50,7 +55,7 @@ export async function fetchAdSettings(platform: Platform): Promise<AdSettings | 
     });
     if (!response.ok) throw new Error(`Ad settings request failed (${response.status})`);
     const [row] = await response.json();
-    const settings = parseSettings(row, platform);
+    const settings = parseSettings(row);
     if (!settings) throw new Error('Invalid ad settings');
     void AsyncStorage.setItem(storageKey, JSON.stringify(row)).catch(() => {});
     return settings;
@@ -58,7 +63,7 @@ export async function fetchAdSettings(platform: Platform): Promise<AdSettings | 
     console.warn('[Ads] Could not fetch ad settings', error);
     try {
       const cached = await AsyncStorage.getItem(storageKey);
-      return cached ? parseSettings(JSON.parse(cached), platform) : null;
+      return cached ? parseSettings(JSON.parse(cached)) : null;
     } catch {
       return null;
     }

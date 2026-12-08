@@ -35,7 +35,7 @@ export function useGoogleAds() {
 export async function initializeGoogleAds(units?: AdUnits) {
   if (ready) return;
   if (!TurboModuleRegistry.get('RNGoogleMobileAdsModule')) {
-    throw new Error('Google Ads native module is missing. Rebuild the iOS app; Expo Go does not include it.');
+    throw new Error('Google Ads native module is missing. Rebuild the native app; Expo Go does not include it.');
   }
   const sdk = await import('react-native-google-mobile-ads');
   const { AdsConsent, InterstitialAd, RewardedAd, AppOpenAd, TestIds, AdEventType } = sdk;

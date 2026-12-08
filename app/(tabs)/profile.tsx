@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import * as StoreReview from 'expo-store-review';
 import React, { useState } from 'react';
 import { Alert, Linking, Platform, Text, TouchableOpacity, View } from 'react-native';
@@ -26,8 +27,10 @@ export default function ProfileTabScreen() {
     try {
       if (Platform.OS === 'android') {
         console.log('[profile] rate-app:android-flow');
-        const url = 'market://details?id=com.PixelcolorPaint.app';
-        const webUrl = 'https://play.google.com/store/apps/details?id=com.PixelcolorPaint.app';
+        const packageName = Constants.expoConfig?.android?.package;
+        if (!packageName) throw new Error('Android package is not configured.');
+        const url = `market://details?id=${packageName}`;
+        const webUrl = `https://play.google.com/store/apps/details?id=${packageName}`;
 
         console.log('[profile] rate-app:opening-android-url', url);
         Linking.openURL(url).then(() => {
