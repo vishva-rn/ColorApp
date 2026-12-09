@@ -37,6 +37,7 @@
     },
     "android": {
       "permissions": ["com.android.vending.BILLING"],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"],
       "adaptiveIcon": {
         "backgroundColor": "#FBBCA1",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -77,7 +78,15 @@
       "expo-font",
       "expo-image",
       "expo-web-browser",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
@@ -91,7 +100,7 @@
       }
     },
     "owner": "piyushexpo",
-    "runtimeVersion": "1.6",
+    "runtimeVersion": "1.7",
     "updates": {
       "url": "https://u.expo.dev/6adefd7c-76d3-47d6-9859-6c362ead9b56"
     }

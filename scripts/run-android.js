@@ -2,6 +2,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
+require('./patch-google-mobile-ads');
+
 const root = path.resolve(__dirname, '..');
 const env = { ...process.env };
 

@@ -10,6 +10,7 @@ import Artwork from '@/components/color-by-number/Artwork';
 import ColorSwatch, { SWATCH_GAP, SWATCH_SIZE } from '@/components/color-by-number/ColorSwatch';
 import DrawingComplete from '@/components/color-by-number/DrawingComplete';
 import DrawingLoading from '@/components/color-by-number/DrawingLoading';
+import DrawingMusicToggle from '@/components/color-by-number/DrawingMusicToggle';
 import AdBanner from '@/components/color-by-number/AdBanner';
 import ZoomableCanvas from '@/components/color-by-number/ZoomableCanvas';
 import type { FillRevealEnd, FillReveals } from '@/components/color-by-number/RegionFill';
@@ -365,23 +366,26 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
         >
           <Ionicons name="chevron-back" size={24} color="#292725" />
         </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={needsRewardAd
-            ? 'Watch an ad for one hint'
-            : `Hint, ${hintsRemaining} free ${hintsRemaining === 1 ? 'hint' : 'hints'} left`}
-          accessibilityState={{ disabled: hintDisabled, busy: requestingReward }}
-          disabled={hintDisabled}
-          onPress={() => {
-            trackClick('drawing_hint', { drawing_id: art.id, source: needsRewardAd ? 'rewarded_ad' : 'free', hints_remaining: hintsRemaining });
-            if (needsRewardAd) void watchHintAd();
-            else showHint();
-          }}
-          style={[s.icon, s.hintButton, hintDisabled && s.hintDisabled]}
-        >
-          <Ionicons name={hint ? 'bulb' : 'bulb-outline'} size={23} color="#5C431B" />
-          <Text style={[s.hintCount, needsRewardAd && s.adsBadge]}>{needsRewardAd ? 'Ads' : hintsRemaining}</Text>
-        </Pressable>
+        <View style={s.headerActions}>
+          <DrawingMusicToggle canPlay={isFocused && isConnected !== false && !complete && !requestingReward} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={needsRewardAd
+              ? 'Watch an ad for one hint'
+              : `Hint, ${hintsRemaining} free ${hintsRemaining === 1 ? 'hint' : 'hints'} left`}
+            accessibilityState={{ disabled: hintDisabled, busy: requestingReward }}
+            disabled={hintDisabled}
+            onPress={() => {
+              trackClick('drawing_hint', { drawing_id: art.id, source: needsRewardAd ? 'rewarded_ad' : 'free', hints_remaining: hintsRemaining });
+              if (needsRewardAd) void watchHintAd();
+              else showHint();
+            }}
+            style={[s.icon, s.hintButton, hintDisabled && s.hintDisabled]}
+          >
+            <Ionicons name={hint ? 'bulb' : 'bulb-outline'} size={23} color="#5C431B" />
+            <Text style={[s.hintCount, needsRewardAd && s.adsBadge]}>{needsRewardAd ? 'Ads' : hintsRemaining}</Text>
+          </Pressable>
+        </View>
       </View>
         <ZoomableCanvas contentSize={canvasSize} focusTarget={hintTarget}>
           <View ref={canvas} collapsable={false} style={[s.canvas, { width: canvasSize, height: canvasSize }]}>
@@ -436,6 +440,7 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#FAF8F5' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#FFFFFF' },
   hintButton: { backgroundColor: '#F8EDDC' },
   hintDisabled: { opacity: 0.55 },

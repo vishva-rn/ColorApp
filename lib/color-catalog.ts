@@ -55,7 +55,7 @@ type CatalogData = {
   daily_challenges?: DailyChallengeRow[];
 };
 export type DailyChallenge = NumberArt & { challengeDate: string };
-type CachedCatalog = CatalogData & { savedDrawings?: (DrawingRow & { categoryLabel: string })[] };
+type CachedCatalog = CatalogData & { fetchedAt?: number; savedDrawings?: (DrawingRow & { categoryLabel: string })[] };
 type CatalogCategory = { id: string; label: string; image?: { uri: string } };
 type CatalogDrawing = NumberArt & {
   categoryIds: string[];
@@ -81,6 +81,7 @@ const initialCatalog: Catalog = {
 };
 
 const cacheKey = 'color-catalog-v1.json';
+const CATALOG_MAX_AGE = 15 * 60_000;
 const listeners = new Set<() => void>();
 let catalog = initialCatalog;
 let cachedData: CachedCatalog | undefined;
@@ -252,9 +253,13 @@ function publishCatalog(next: Catalog) {
 
 export function refreshColorCatalog(force = false): Promise<void> {
   if (pendingRefresh) return pendingRefresh;
-  if (!force && Date.now() - lastRefresh < 30_000) return Promise.resolve();
-
   readCache();
+  const now = Date.now();
+  const fetchedAt = cachedData?.fetchedAt ?? 0;
+  // Persist freshness across launches, but always check again on a new local day.
+  const sameDay = new Date(fetchedAt).toDateString() === new Date(now).toDateString();
+  const fresh = fetchedAt <= now && now - fetchedAt < CATALOG_MAX_AGE && sameDay;
+  if (!force && (fresh || now - lastRefresh < 30_000)) return Promise.resolve();
   if (catalog.status === 'unavailable') publishCatalog(initialCatalog);
   lastRefresh = Date.now();
   const controller = new AbortController();
@@ -270,7 +275,7 @@ export function refreshColorCatalog(force = false): Promise<void> {
         });
         if (!response.ok) throw new Error('Catalog request failed');
         const data = await response.json() as CatalogData;
-        const next = { ...data, savedDrawings: retainStartedDrawings(data) };
+        const next = { ...data, fetchedAt: Date.now(), savedDrawings: retainStartedDrawings(data) };
         const nextCatalog = toCatalog(next);
         saveCache(next);
         cachedData = next;

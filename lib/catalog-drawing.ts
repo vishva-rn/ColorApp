@@ -25,6 +25,8 @@ export type FullDrawing = NumberArt & { categoryIds: string[] };
 
 const PREFIX = 'catalog-drawing-';
 const memory = new Map<string, FullDrawing>();
+const fetchedAt = new Map<string, number>();
+const DRAWING_MAX_AGE = 60 * 60_000;
 let warmed = false;
 
 function cacheFile(id: string) {
@@ -72,7 +74,11 @@ export function getCachedDrawing(id: string): FullDrawing | undefined {
       ? globalThis.localStorage?.getItem(`${PREFIX}${id}`)
       : (cacheFile(id).exists ? cacheFile(id).textSync() : null);
     const art = parse(raw);
-    if (art) memory.set(id, art);
+    if (art) {
+      memory.set(id, art);
+      const timestamp = (JSON.parse(raw!) as { fetchedAt?: number }).fetchedAt;
+      if (typeof timestamp === 'number') fetchedAt.set(id, timestamp);
+    }
     return art;
   } catch {
     return undefined;
@@ -81,8 +87,10 @@ export function getCachedDrawing(id: string): FullDrawing | undefined {
 
 function writeCached(art: FullDrawing) {
   memory.set(art.id, art);
+  const timestamp = Date.now();
+  fetchedAt.set(art.id, timestamp);
   try {
-    const raw = JSON.stringify(art);
+    const raw = JSON.stringify({ ...art, fetchedAt: timestamp });
     if (Platform.OS === 'web') globalThis.localStorage?.setItem(`${PREFIX}${art.id}`, raw);
     else cacheFile(art.id).write(raw);
   } catch {
@@ -143,7 +151,7 @@ async function fetchDrawing(id: string, signal?: AbortSignal): Promise<FullDrawi
 
 /**
  * Loads one picture for the coloring screen. A cached copy shows immediately;
- * the server copy replaces it when it arrives. `skip` = the caller already has the picture.
+ * fresh cached drawings avoid a download for one hour. `skip` = the caller already has the picture.
  */
 export function useCatalogDrawing(id: string | undefined, skip = false) {
   const [attempt, setAttempt] = useState(0);
@@ -156,6 +164,8 @@ export function useCatalogDrawing(id: string | undefined, skip = false) {
     const controller = new AbortController();
     const cached = getCachedDrawing(id);
     if (cached) { setArt(cached); setStatus('ready'); } else setStatus('loading');
+    const age = Date.now() - (fetchedAt.get(id) ?? 0);
+    if (cached && attempt === 0 && age >= 0 && age < DRAWING_MAX_AGE) return;
     fetchDrawing(id, controller.signal)
       .then((fresh) => {
         if (!active) return;
