@@ -12,6 +12,7 @@ type DrawingRow = {
   category_id: string;
   category_label?: string | null;
   outline_path: string | null;
+  painted_path?: string | null;
   size: number | null;
   line_width: number | null;
   palette: string[];
@@ -53,6 +54,7 @@ function toFull(row: DrawingRow): FullDrawing {
     gradients: row.gradients?.length === row.palette.length ? row.gradients : undefined,
     regions: row.regions,
     outline: outlineSource(row.outline_path),
+    painted: outlineSource(row.painted_path ?? null),
   };
 }
 

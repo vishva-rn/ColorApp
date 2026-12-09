@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { Animated, Easing, View } from 'react-native';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import Svg, { Defs, G, Path, Text as SvgText } from 'react-native-svg';
+import Svg, { Defs, G, Image as SvgImage, Path, Pattern, Text as SvgText } from 'react-native-svg';
 import type { ArtworkProps, RegionPressProps } from './Artwork';
 import PaletteGradient from './PaletteGradient';
 import RegionFill from './RegionFill';
@@ -68,6 +68,10 @@ export default function PageArtwork({art, filled=[], preview=false, outlineOnly=
   const [outlineFailed, setOutlineFailed] = useState(false);
   const [outlineDisplayed, setOutlineDisplayed] = useState(false);
   const painted = new Set(filled);
+  // Story pages can carry a painted picture: a coloured area then shows that part of the painting
+  // (soft light and shade, like the story banner) instead of one flat colour.
+  const paintId = `${gradientPrefix}-paint`;
+  const paintedArt = art.painted && !mystery ? art.painted : undefined;
   const hintRegion = hint ? art.regions.find(r => r.id === hint) : undefined;
   const outline = !mystery && art.outline && !outlineFailed ? (
     <Image
@@ -98,14 +102,19 @@ export default function PageArtwork({art, filled=[], preview=false, outlineOnly=
   </View>;
   return <View onLayout={e=>setBox(e.nativeEvent.layout.width)} style={{width:'100%',height:'100%',backgroundColor:'#FFFFFF'}}>
     <Svg width="100%" height="100%" viewBox={`0 0 ${size} ${size}`}>
-      {art.gradients && <Defs>{art.gradients.map((gradient, index) => (
-        <PaletteGradient key={index} id={`${gradientPrefix}-${index}`} color={art.palette[index]} gradient={gradient} />
-      ))}</Defs>}
+      {(art.gradients || paintedArt) && <Defs>
+        {art.gradients?.map((gradient, index) => (
+          <PaletteGradient key={index} id={`${gradientPrefix}-${index}`} color={art.palette[index]} gradient={gradient} />
+        ))}
+        {paintedArt && <Pattern id={paintId} patternUnits="userSpaceOnUse" x={0} y={0} width={size} height={size}>
+          <SvgImage href={paintedArt} x={0} y={0} width={size} height={size} preserveAspectRatio="none" />
+        </Pattern>}
+      </Defs>}
       {art.regions.map(region=>{
         const reveal = reveals?.[region.id];
         const done = preview || (painted.has(region.id) && !reveal);
         const index = region.color - 1;
-        const gradientId = art.gradients?.[index] ? `${gradientPrefix}-${index}` : undefined;
+        const gradientId = paintedArt ? paintId : art.gradients?.[index] ? `${gradientPrefix}-${index}` : undefined;
         const color = art.palette[index];
         const fill = done ? (gradientId ? `url(#${gradientId})` : color)
           : hint===region.id ? '#F9DEA5'

@@ -103,6 +103,7 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="achievements" />
               <Stack.Screen name="event" />
+              <Stack.Screen name="story" />
               <Stack.Screen
                 name="drawing/index"
                 options={{

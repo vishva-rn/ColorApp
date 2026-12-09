@@ -34,13 +34,15 @@ function inviteMessage() {
   return ['Ready to relax? Come color with me in PixelColor! 🎨', ...links].join('\n');
 }
 
-export default function DrawingComplete({ art, filled, earnedStreak, onBack, onRetryProgress, onShown }: {
+export default function DrawingComplete({ art, filled, earnedStreak, onBack, onRetryProgress, onShown, onContinue, continueLabel }: {
   art: NumberArt;
   filled: string[];
   earnedStreak?: number;
   onBack: () => void;
   onRetryProgress?: () => void;
   onShown?: () => void;
+  onContinue?: () => void;
+  continueLabel?: string;
 }) {
   const { width, height } = useWindowDimensions();
   const imageSize = Math.min(width - 44, height * (earnedStreak ? 0.45 : 0.53), 540);
@@ -170,6 +172,9 @@ export default function DrawingComplete({ art, filled, earnedStreak, onBack, onR
         {earnedStreak !== undefined && <StreakCelebration streak={earnedStreak} reduceMotion={reduceMotion} />}
       </ScrollView>
       <View style={styles.footer}>
+        {onContinue && <Pressable accessibilityRole="button" onPress={onContinue} style={{ backgroundColor: '#75619D', borderRadius: 24, paddingVertical: 13, alignItems: 'center', marginBottom: 14 }}>
+          <Text style={{ fontFamily: 'Poppins-Medium', fontSize: 14, color: '#FFFFFF' }}>{continueLabel ?? 'Continue story'}</Text>
+        </Pressable>}
         {onRetryProgress && (
           <Pressable accessibilityRole="button" onPress={onRetryProgress}>
             <Text style={styles.status}>Progress could not be saved in History. Tap to retry.</Text>

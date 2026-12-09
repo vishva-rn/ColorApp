@@ -46,7 +46,8 @@ function toItem(row: PageRow, labels: Map<string, string>): CatalogListItem {
 }
 
 async function fetchCatalogPage(category: string | null, offset: number) {
-  const endpoint = `${catalogUrl}/rest/v1/catalog_drawings`;
+  // Filter story assignments on the server, before counting and paginating.
+  const endpoint = `${catalogUrl}/rest/v1/canvas_drawings`;
   const columns = 'id,title,category_id,outline_path,size,line_width,added_at,mystery_date';
   const query = new URLSearchParams({
     select: columns,
@@ -73,7 +74,7 @@ async function fetchCatalogPage(category: string | null, offset: number) {
   if (missingOutlines.length === 0) return { rows, total };
 
   const vectorQuery = new URLSearchParams({ select: 'id,regions,palette', id: `in.(${missingOutlines.join(',')})` });
-  const vectorResponse = await fetch(`${endpoint}?${vectorQuery}`, { headers });
+  const vectorResponse = await fetch(`${catalogUrl}/rest/v1/catalog_drawings?${vectorQuery}`, { headers });
   if (!vectorResponse.ok) throw new Error('Catalog thumbnail request failed');
   const vectors: VectorThumbnail[] = await vectorResponse.json();
   const byId = new Map(vectors.map((vector) => [vector.id, vector]));

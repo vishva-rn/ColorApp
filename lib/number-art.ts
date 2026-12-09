@@ -11,5 +11,7 @@ export type NumberArt = {
   details?: string[];
   size?: number;
   outline?: { uri: string };
+  /** Optional painted picture (same size as the page): coloured areas show this instead of a flat colour. */
+  painted?: { uri: string };
   lineWidth?: number;
 };

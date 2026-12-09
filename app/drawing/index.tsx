@@ -24,16 +24,17 @@ import { getCachedDrawing, useCatalogDrawing } from '@/lib/catalog-drawing';
 import { getDrawingPreview } from '@/lib/drawing-preview';
 import { decideCompletionAds, maybeShowInterstitial, showHintReward } from '@/lib/ads';
 import { trackClick, trackEvent } from '@/lib/rybbit';
+import { nextStoryChapter, useDrawingStory } from '@/lib/drawing-stories';
 
 const PALETTE_PADDING = 20;
 const SPEED_COLORER_LIMIT_MS = 5 * 60 * 1000;
 
 export default function Drawing() {
-  const { artId, rewardCompleted } = useLocalSearchParams<{ artId?: string; rewardCompleted?: string }>();
-  return <DrawingPage key={artId} artId={artId} rewardCompleted={rewardCompleted === '1'} />;
+  const { artId, rewardCompleted, storyId } = useLocalSearchParams<{ artId?: string; rewardCompleted?: string; storyId?: string }>();
+  return <DrawingPage key={`${storyId ?? ''}:${artId}`} artId={artId} storyId={storyId} rewardCompleted={rewardCompleted === '1'} />;
 }
 
-function DrawingPage({ artId, rewardCompleted }: { artId?: string; rewardCompleted: boolean }) {
+function DrawingPage({ artId, rewardCompleted, storyId }: { artId?: string; rewardCompleted: boolean; storyId?: string }) {
   const router = useRouter();
   const [preview] = useState(() => getDrawingPreview(artId));
   const [savedRegions] = useState(() => artId ? loadProgress()[artId] ?? [] : []);
@@ -82,10 +83,12 @@ function DrawingPage({ artId, rewardCompleted }: { artId?: string; rewardComplet
       </SafeAreaView>
     );
   }
-  return <Coloring key={art.id} art={art} savedRegions={savedRegions} challengeDate={challenge?.challengeDate} />;
+  return <Coloring key={art.id} art={art} savedRegions={savedRegions} challengeDate={challenge?.challengeDate} storyId={storyId} />;
 }
-function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedRegions: string[]; challengeDate?: string }) {
+function Coloring({ art, savedRegions, challengeDate, storyId }: { art: NumberArt; savedRegions: string[]; challengeDate?: string; storyId?: string }) {
   const router = useRouter();
+  const { data: storyDetail } = useDrawingStory(storyId);
+  const nextChapter = nextStoryChapter(storyDetail?.chapters ?? [], art.id);
   const isFocused = useIsFocused();
   const isConnected = useContext(InternetConnectionContext);
   const focused = useRef(isFocused);
@@ -328,6 +331,17 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
 
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/(tabs)');
 
+  function leaveCompletedDrawing(destination: () => void) {
+    if (leaving.current) return;
+    leaving.current = true;
+    // Keep the existing completion ad flow when moving between story chapters.
+    void (completionScreenAd.current ?? Promise.resolve())
+      .then(() => getCompletionAds())
+      .then((due) => (due ? maybeShowInterstitial('drawing_complete_back') : undefined))
+      .catch(() => {})
+      .finally(() => { if (focused.current) destination(); });
+  }
+
   if (complete && !completingColor) {
     return (
       <DrawingComplete
@@ -340,16 +354,12 @@ function Coloring({ art, savedRegions, challengeDate }: { art: NumberArt; savedR
         art={art}
         filled={filled}
         earnedStreak={earnedStreak}
-        onBack={() => {
-          if (leaving.current) return;
-          leaving.current = true;
-          // Wait for the completion-screen ad (if any) to close, then the back ad on due completions.
-          void (completionScreenAd.current ?? Promise.resolve())
-            .then(() => getCompletionAds())
-            .then((due) => (due ? maybeShowInterstitial('drawing_complete_back') : undefined))
-            .catch(() => {})
-            .finally(() => { if (focused.current) goBack(); });
-        }}
+        onBack={() => leaveCompletedDrawing(goBack)}
+        continueLabel={storyId ? nextChapter ? 'Next drawing' : 'Back to story' : undefined}
+        onContinue={storyId && !saveError ? () => leaveCompletedDrawing(() => {
+          if (nextChapter) router.replace({ pathname: '/drawing', params: { artId: nextChapter.drawing_id, storyId } });
+          else router.dismissTo({ pathname: '/story', params: { storyId } });
+        }) : undefined}
         onRetryProgress={saveError ? () => persist(filled) : undefined}
       />
     );
