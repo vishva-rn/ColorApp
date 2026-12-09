@@ -6,7 +6,6 @@ import '../global.css';
 
 import NoInternetScreen from '@/components/no-internet-screen';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { useInAppUpdates } from '@/hooks/use-in-app-updates';
 import { InternetConnectionContext, useNetworkConnectivity } from '@/hooks/use-network-connectivity';
 import { initializeAds } from '@/lib/ads';
 import { initRybbit, trackScreen } from '@/lib/rybbit';
@@ -30,7 +29,6 @@ export default function RootLayout() {
   const colorScheme = useColorScheme();
   const { isConnected, refreshConnectivity } = useNetworkConnectivity();
   const offline = isConnected === false;
-  useInAppUpdates();
 
   useEffect(() => {
     if (!offline) return;
