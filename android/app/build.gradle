@@ -107,7 +107,7 @@ android {
     signingConfigs {
         release {
             if (colorappReleasePropsFile.exists()) {
-                storeFile rootProject.file('../signing/' + colorappReleaseProps['storeFile'])
+                storeFile rootProject.file('../' + colorappReleaseProps['storeFile'])   // keystore in the project root
                 storePassword colorappReleaseProps['storePassword']
                 keyAlias colorappReleaseProps['keyAlias']
                 keyPassword colorappReleaseProps['keyPassword']
