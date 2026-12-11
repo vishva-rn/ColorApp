@@ -9,6 +9,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { InternetConnectionContext, useNetworkConnectivity } from '@/hooks/use-network-connectivity';
 import { initializeAds } from '@/lib/ads';
 import { initRybbit, trackScreen } from '@/lib/rybbit';
+import { trackInstallAttribution } from '@/lib/install-attribution';
 import * as Clarity from "@microsoft/react-native-clarity";
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -44,6 +45,8 @@ export default function RootLayout() {
   const pathname = usePathname();
   useEffect(() => {
     void initRybbit();
+    // Apple Ads -> Rybbit: one install_attribution event per install (iOS only, runs in the background).
+    void trackInstallAttribution();
   }, []);
   useEffect(() => {
     if (pathname) void trackScreen(pathname);

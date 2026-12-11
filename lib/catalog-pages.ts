@@ -11,6 +11,7 @@ type LightRow = {
   title: string;
   category_id: string;
   outline_path: string | null;
+  outline_url_server?: string | null;
   size: number | null;
   line_width: number | null;
   added_at: string | null;
@@ -38,7 +39,7 @@ function toItem(row: PageRow, labels: Map<string, string>): CatalogListItem {
     lineWidth: row.line_width ?? undefined,
     palette: row.palette ?? [],
     regions: row.regions ?? [],
-    outline: outlineSource(row.outline_path),
+    outline: catalogImageSource(row.outline_path, row.outline_url_server),
     addedAt: row.added_at,
     mysteryDate: row.mystery_date,
   };
@@ -47,7 +48,7 @@ function toItem(row: PageRow, labels: Map<string, string>): CatalogListItem {
 async function fetchCatalogPage(category: string | null, offset: number) {
   // Filter story assignments on the server, before counting and paginating.
   const endpoint = `${catalogUrl}/rest/v1/canvas_drawings`;
-  const columns = 'id,title,category_id,outline_path,size,line_width,added_at,mystery_date';
+  const columns = 'id,title,category_id,outline_path,outline_url_server,size,line_width,added_at,mystery_date';
   const query = new URLSearchParams({
     select: columns,
     is_published: 'eq.true',

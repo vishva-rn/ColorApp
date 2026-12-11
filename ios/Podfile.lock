@@ -1561,6 +1561,8 @@ PODS:
     - React-RCTFBReactNativeSpec
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
+  - react-native-apple-ads-attribution (1.0.4):
+    - React-Core
   - react-native-applovin-max (9.6.0):
     - AppLovinSDK (= 13.6.3)
     - hermes-engine
@@ -2502,6 +2504,7 @@ DEPENDENCIES:
   - React-logger (from `../node_modules/react-native/ReactCommon/logger`)
   - React-Mapbuffer (from `../node_modules/react-native/ReactCommon`)
   - React-microtasksnativemodule (from `../node_modules/react-native/ReactCommon/react/nativemodule/microtasks`)
+  - "react-native-apple-ads-attribution (from `../node_modules/@vladikstyle/react-native-apple-ads-attribution`)"
   - react-native-applovin-max (from `../node_modules/react-native-applovin-max`)
   - "react-native-clarity (from `../node_modules/@microsoft/react-native-clarity`)"
   - "react-native-netinfo (from `../node_modules/@react-native-community/netinfo`)"
@@ -2708,6 +2711,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon"
   React-microtasksnativemodule:
     :path: "../node_modules/react-native/ReactCommon/react/nativemodule/microtasks"
+  react-native-apple-ads-attribution:
+    :path: "../node_modules/@vladikstyle/react-native-apple-ads-attribution"
   react-native-applovin-max:
     :path: "../node_modules/react-native-applovin-max"
   react-native-clarity:
@@ -2887,6 +2892,7 @@ SPEC CHECKSUMS:
   React-logger: 69811317123fe08dc34ed5837dc1d269c468cc8d
   React-Mapbuffer: 8f8cbeb5bedb521cce0897a71274e3a72b5236a1
   React-microtasksnativemodule: bef4a47c7efd42421de52201e6d76a73cf6c816e
+  react-native-apple-ads-attribution: a545d8779cc262d4ae7c47c0e2bfdd6baa8bda8c
   react-native-applovin-max: 5963fa306e5654a3e5576466e8a85912db2073f5
   react-native-clarity: d4f34253ee4226be1851bc5513cd55cee1e66551
   react-native-netinfo: 7e0b1936e928fa8ddb60da9e572a33767db7805f

@@ -15,6 +15,7 @@ type CategoryRow = {
   id: string;
   label: string;
   image_path: string | null;
+  image_url_server?: string | null;
   sort_order?: number | null;
 };
 
@@ -36,6 +37,7 @@ type DailyChallengeRow = {
   challenge_date: string;
   catalog_drawing_id?: string | null;
   outline_path?: string | null;
+  outline_url_server?: string | null;
   title: string;
   size: number;
   palette: string[];
@@ -147,7 +149,7 @@ function toCatalog(data: CachedCatalog): Catalog {
   const categories = data.categories.map((row) => ({
     id: row.id,
     label: row.label,
-    image: imageSource(row.image_path),
+    image: catalogImageSource(row.image_path, row.image_url_server),
   }));
   const labels = new Map(categories.map(({ id, label }) => [id, label]));
   const drawings = data.drawings.map((row) => {
@@ -158,7 +160,7 @@ function toCatalog(data: CachedCatalog): Catalog {
   const dailyRows = data.daily_challenges ?? [];
   const originalChallenges = dailyRows.map((row): DailyChallenge => {
     // A daily row with its own outline PNG is drawn like a catalog page: outline image over the regions.
-    const outline = imageSource(row.outline_path ?? null);
+    const outline = catalogImageSource(row.outline_path ?? null, row.outline_url_server);
     if (outline) {
       return {
         id: `daily-${row.challenge_date}-${row.catalog_drawing_id ?? 'outline'}`,

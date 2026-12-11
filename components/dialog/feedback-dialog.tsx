@@ -99,22 +99,27 @@ export default function FeedbackDialog({ visible, onClose }: FeedbackDialogProps
   const handleSubmit = async () => {
     const trimmed = feedbackText.trim();
     if (countWords(trimmed) < 2 && !selectedMediaUri) {
+      console.log('[feedback] submit:blocked', { reason: 'fewer than 2 words and no media', words: countWords(trimmed) });
       setError('Please enter at least 2 words or attach media.');
       return;
     }
 
+    console.log('[feedback] submit:start', { words: countWords(trimmed), hasMedia: Boolean(selectedMediaUri) });
     try {
       setIsSubmitting(true);
       setError(null);
+      if (selectedMediaUri) console.log('[feedback] submit:uploading-media');
       const mediaUrl = selectedMediaUri
         ? await uploadMediaForFeedback(selectedMediaUri)
         : undefined;
 
       await sendFeedback(trimmed || 'Attachment only', 'anonymous@user.com', undefined, mediaUrl);
+      console.log('[feedback] submit:success', { mediaUrl: mediaUrl ?? null });
       Alert.alert('Thank you', 'Feedback sent successfully.');
       onClose();
     } catch (submitError) {
       const message = submitError instanceof Error ? submitError.message : 'Failed to send feedback.';
+      console.error('[feedback] submit:error', { message, step: 'upload or send (see [upload-image] / [feedback-api] logs above)' });
       setError(message);
     } finally {
       setIsSubmitting(false);

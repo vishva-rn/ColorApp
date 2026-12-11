@@ -14,6 +14,8 @@ type DrawingRow = {
   category_label?: string | null;
   outline_path: string | null;
   painted_path?: string | null;
+  outline_url_server?: string | null;
+  painted_url_server?: string | null;
   size: number | null;
   line_width: number | null;
   palette: string[];
@@ -54,8 +56,8 @@ function toFull(row: DrawingRow): FullDrawing {
     // Optional shading per colour; only used when it matches the palette exactly.
     gradients: row.gradients?.length === row.palette.length ? row.gradients : undefined,
     regions: row.regions,
-    outline: outlineSource(row.outline_path),
-    painted: outlineSource(row.painted_path ?? null),
+    outline: catalogImageSource(row.outline_path, row.outline_url_server),
+    painted: catalogImageSource(row.painted_path ?? null, row.painted_url_server),
   };
 }
 

@@ -11,7 +11,12 @@ export function catalogImageUri(path: string | null | undefined): string | undef
   return `${catalogUrl}/storage/v1/object/public/color-catalog/${encodedPath}`;
 }
 
-export function catalogImageSource(path: string | null | undefined) {
-  const uri = catalogImageUri(path);
+export function catalogImageSource(path: string | null | undefined, serverUrl?: string | null) {
+  const uri = serverUrl || catalogImageUri(path);
   return uri ? { uri } : undefined;
+}
+
+/** Server URL when the row has one, else the Supabase storage path (old rows / store app versions). */
+export function preferServer(serverUrl: string | null | undefined, fallback: string): string {
+  return serverUrl || fallback;
 }

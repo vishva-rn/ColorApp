@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { catalogKey, catalogUrl } from './catalog-config';
+import { catalogImageSource } from './catalog-image';
 import type { NumberArt } from './number-art';
 
 export type ColoringEvent = {
@@ -14,6 +15,8 @@ export type EventDrawing = {
   title: string;
   preview_url: string | null;
   outline_url: string | null;
+  preview_url_server?: string | null;
+  outline_url_server?: string | null;
   size: number;
   line_width: number | null;
 } & Pick<NumberArt, 'palette' | 'regions'>;
@@ -55,7 +58,7 @@ export async function fetchEventDrawings(eventId: string, signal?: AbortSignal) 
   const batchSize = 100;
   while (true) {
     const rows = await request<EventDrawing[]>('event_drawings', new URLSearchParams({
-      select: 'id,title,preview_url,outline_url,size,line_width,palette,regions', event_id: `eq.${eventId}`,
+      select: 'id,title,preview_url,outline_url,preview_url_server,outline_url_server,size,line_width,palette,regions', event_id: `eq.${eventId}`,
       order: 'sort_order.asc,id.asc', offset: String(drawings.length), limit: String(batchSize),
     }), signal);
     drawings.push(...rows);
@@ -67,14 +70,14 @@ export function eventDrawingArtwork(row: EventDrawing): NumberArt {
   return {
     id: row.id, title: row.title, category: 'Events', palette: row.palette, regions: row.regions,
     size: row.size, lineWidth: row.line_width ?? undefined,
-    outline: row.outline_url ? { uri: row.outline_url } : undefined,
+    outline: catalogImageSource(row.outline_url, row.outline_url_server),
   };
 }
 
 export async function fetchEventDrawing(id: string, signal?: AbortSignal): Promise<NumberArt | null> {
   const rows = await request<EventDrawing[]>(
     'event_drawings', new URLSearchParams({
-      select: 'id,title,event_id,outline_url,preview_url,size,line_width,palette,regions', id: `eq.${id}`, limit: '1',
+      select: 'id,title,event_id,outline_url,preview_url,outline_url_server,preview_url_server,size,line_width,palette,regions', id: `eq.${id}`, limit: '1',
     }), signal,
   );
   const row = rows[0];

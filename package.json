@@ -22,6 +22,7 @@
     "@react-navigation/native": "^7.1.8",
     "@rybbit/react-native": "0.1.1",
     "@shopify/react-native-skia": "^2.5.4",
+    "@vladikstyle/react-native-apple-ads-attribution": "^1.0.4",
     "@xmldom/xmldom": "^0.9.8",
     "axios": "^1.14.0",
     "expo": "^55",

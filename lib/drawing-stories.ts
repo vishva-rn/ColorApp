@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
 import { catalogKey, catalogUrl } from './catalog-config';
-import { catalogImageSource } from './catalog-image';
+import { catalogImageSource, preferServer } from './catalog-image';
 import type { ArtProgress } from './number-progress';
 
 export type DrawingStory = { id: string; title: string; description: string; banner_url: string };
@@ -13,6 +13,7 @@ export type StoryChapter = {
   title: string;
   caption: string;
   outline_path: string | null;
+  outline_url_server?: string | null;
   region_ids: string[];
 };
 export type StoryDetail = { story: DrawingStory | null; chapters: StoryChapter[] };
@@ -95,10 +96,10 @@ function useStoryResource<T>(key: string | undefined, loader: () => Promise<T>) 
 async function listStories() {
   const stories: DrawingStory[] = [];
   for (let offset = 0; ; offset += 100) {
-    const rows = await requestRows<DrawingStory>('drawing_stories', new URLSearchParams({
-      select: 'id,title,description,banner_url', order: 'sort_order.asc,id.asc', limit: '100', offset: String(offset),
+    const rows = await requestRows<StoryRow>('drawing_stories', new URLSearchParams({
+      select: 'id,title,description,banner_url,banner_url_server', order: 'sort_order.asc,id.asc', limit: '100', offset: String(offset),
     }));
-    stories.push(...rows);
+    stories.push(...rows.map(withServerBanner));
     if (rows.length < 100) return stories;
   }
 }
@@ -107,12 +108,13 @@ export function useDrawingStories() { return useStoryResource('list', listStorie
 
 export function useDrawingStory(id?: string) {
   const loader = useCallback(async (): Promise<StoryDetail> => {
-    const [story] = await requestRows<DrawingStory>('drawing_stories', new URLSearchParams({ select: 'id,title,description,banner_url', id: `eq.${id}`, limit: '1' }));
-    if (!story) return { story: null, chapters: [] };
+    const [row] = await requestRows<StoryRow>('drawing_stories', new URLSearchParams({ select: 'id,title,description,banner_url,banner_url_server', id: `eq.${id}`, limit: '1' }));
+    if (!row) return { story: null, chapters: [] };
+    const story = withServerBanner(row);
     const chapters: StoryChapter[] = [];
     for (let offset = 0; ; offset += 100) {
       const rows = await requestRows<StoryChapter>('drawing_story_chapters', new URLSearchParams({
-        select: 'story_id,position,drawing_id,title,caption,outline_path,region_ids', story_id: `eq.${id}`,
+        select: 'story_id,position,drawing_id,title,caption,outline_path,outline_url_server,region_ids', story_id: `eq.${id}`,
         order: 'position.asc', limit: '100', offset: String(offset),
       }));
       chapters.push(...rows);
@@ -134,6 +136,13 @@ export function nextStoryChapter(chapters: StoryChapter[], drawingId: string) {
   return index < 0 ? undefined : chapters[index + 1];
 }
 
-export function chapterImage(path: string | null) {
-  return catalogImageSource(path);
+export function chapterImage(path: string | null, serverUrl?: string | null) {
+  return catalogImageSource(path, serverUrl);
+}
+
+type StoryRow = DrawingStory & { banner_url_server?: string | null };
+
+/** Prefer our image server for the banner; keep the Supabase URL for rows without one. */
+function withServerBanner({ banner_url_server, ...story }: StoryRow): DrawingStory {
+  return { ...story, banner_url: preferServer(banner_url_server, story.banner_url) };
 }

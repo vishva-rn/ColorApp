@@ -56,7 +56,7 @@ function StoryChapters({ storyId }: { storyId?: string }) {
             <View style={styles.grid}>
               {chapters.map((chapter, index) => {
                 const status = chapterProgress(chapter, progress);
-                const image = chapterImage(chapter.outline_path);
+                const image = chapterImage(chapter.outline_path, chapter.outline_url_server);
                 const saved = status.count ? getCachedDrawing(chapter.drawing_id) : undefined;
                 return <Pressable key={chapter.position} accessibilityRole="button" accessibilityLabel={`Chapter ${index + 1}: ${chapter.title}, ${status.complete ? 'completed' : `${status.percent}% complete`}`} onPress={() => openChapter(chapter)} style={styles.tile}>
                   <View pointerEvents="none" style={styles.artwork}>

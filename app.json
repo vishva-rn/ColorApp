@@ -7,7 +7,7 @@
   "expo": {
     "name": "ColorApp",
     "slug": "ColorApp",
-    "version": "1.7",
+    "version": "1.8",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "colorapp",
@@ -36,7 +36,7 @@
       }
     },
     "android": {
-      "versionCode": 15,
+      "versionCode": 16,
       "permissions": ["com.android.vending.BILLING"],
       "blockedPermissions": ["android.permission.RECORD_AUDIO"],
       "adaptiveIcon": {
