@@ -1,10 +1,9 @@
 import NetInfo from '@react-native-community/netinfo';
 import { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { catalogUrl } from '@/lib/catalog-config';
 
 const PROBE_TIMEOUT_MS = 4_000;
-const ONLINE_CHECK_MS = 10_000;
+const ONLINE_CHECK_MS = 60_000;
 const OFFLINE_CHECK_MS = 3_000;
 
 // NetInfo reports interface changes, and our requests verify internet access.
@@ -20,15 +19,12 @@ async function probeInternet(controller: AbortController) {
     }, PROBE_TIMEOUT_MS);
   });
   try {
-    const reachable = Promise.any([
-      fetch(`${catalogUrl}/rest/v1/`, options).then((response) => {
-        // An HTTP response from the catalog server confirms it can be reached.
-        if (response.redirected) throw new Error('Catalog request was redirected');
-      }),
-      fetch('https://clients3.google.com/generate_204', options).then((response) => {
-        if (response.status !== 204) throw new Error('Internet probe did not return 204');
-      }),
-    ]).then(() => true, () => false);
+    // Only probe a lightweight connectivity endpoint; never the catalog server (egress cost).
+    // Anything other than a 204 (e.g. captive-portal redirect) counts as offline.
+    const reachable = fetch('https://clients3.google.com/generate_204', options).then(
+      (response) => response.status === 204 && !response.redirected,
+      () => false,
+    );
     return await Promise.race([reachable, deadline]);
   } finally {
     clearTimeout(timeout);

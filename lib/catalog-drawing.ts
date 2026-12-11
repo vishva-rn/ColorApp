@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { catalogKey, catalogUrl } from './catalog-config';
+import { catalogImageSource } from './catalog-image';
 import { fetchEventDrawing } from './coloring-events';
 import type { ArtGradient, ArtRegion, NumberArt } from './number-art';
 
@@ -27,7 +28,9 @@ export type FullDrawing = NumberArt & { categoryIds: string[] };
 const PREFIX = 'catalog-drawing-';
 const memory = new Map<string, FullDrawing>();
 const fetchedAt = new Map<string, number>();
-const DRAWING_MAX_AGE = 60 * 60_000;
+/** Event pictures are re-checked after a day; catalog pictures only when the server marks them changed. */
+const EVENT_DRAWING_MAX_AGE = 24 * 60 * 60_000;
+const EVENT_PREFIX = 'event-';
 let warmed = false;
 
 function cacheFile(id: string) {
@@ -35,9 +38,7 @@ function cacheFile(id: string) {
 }
 
 function outlineSource(path: string | null) {
-  if (!path) return undefined;
-  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-  return { uri: `${catalogUrl}/storage/v1/object/public/color-catalog/${encodedPath}` };
+  return catalogImageSource(path);
 }
 
 function toFull(row: DrawingRow): FullDrawing {
@@ -87,10 +88,7 @@ export function getCachedDrawing(id: string): FullDrawing | undefined {
   }
 }
 
-function writeCached(art: FullDrawing) {
-  memory.set(art.id, art);
-  const timestamp = Date.now();
-  fetchedAt.set(art.id, timestamp);
+function persist(art: FullDrawing, timestamp: number) {
   try {
     const raw = JSON.stringify({ ...art, fetchedAt: timestamp });
     if (Platform.OS === 'web') globalThis.localStorage?.setItem(`${PREFIX}${art.id}`, raw);
@@ -98,6 +96,13 @@ function writeCached(art: FullDrawing) {
   } catch {
     // Kept in memory for this session.
   }
+}
+
+function writeCached(art: FullDrawing) {
+  memory.set(art.id, art);
+  const timestamp = Date.now();
+  fetchedAt.set(art.id, timestamp);
+  persist(art, timestamp);
 }
 
 /** Loads every previously opened picture from the device into memory (once per app run). */
@@ -129,8 +134,41 @@ export function cachedDrawings(): FullDrawing[] {
   return [...memory.values()];
 }
 
+/**
+ * Marks cached catalog pictures as changed on the server (`null` = unknown, mark all).
+ * Keeps the cached art (offline use, History); the next open shows it and re-downloads in the background.
+ */
+export function invalidateCatalogDrawings(ids: string[] | null): void {
+  try {
+    warmDrawingCache();
+    const targets = ids ?? [...memory.keys()].filter((id) => !id.startsWith(EVENT_PREFIX));
+    for (const id of targets) {
+      try {
+        const art = memory.get(id) ?? getCachedDrawing(id);
+        if (!art) continue;
+        if (fetchedAt.get(id) === 0) continue;
+        fetchedAt.set(id, 0);
+        persist(art, 0);
+      } catch {
+        // Skip this picture.
+      }
+    }
+  } catch {
+    // Never block sync on cache bookkeeping.
+  }
+}
+
+/** True when a cached picture can be used without asking the server. */
+function isFresh(id: string): boolean {
+  const timestamp = fetchedAt.get(id);
+  if (timestamp === undefined || timestamp <= 0) return false;
+  if (!id.startsWith(EVENT_PREFIX)) return true;
+  const age = Date.now() - timestamp;
+  return age >= 0 && age < EVENT_DRAWING_MAX_AGE;
+}
+
 async function fetchDrawing(id: string, signal?: AbortSignal): Promise<FullDrawing | null> {
-  if (id.startsWith('event-')) {
+  if (id.startsWith(EVENT_PREFIX)) {
     const drawing = await fetchEventDrawing(id, signal);
     if (!drawing) return null;
     const art = { ...drawing, categoryIds: [] };
@@ -152,8 +190,9 @@ async function fetchDrawing(id: string, signal?: AbortSignal): Promise<FullDrawi
 }
 
 /**
- * Loads one picture for the coloring screen. A cached copy shows immediately;
- * fresh cached drawings avoid a download for one hour. `skip` = the caller already has the picture.
+ * Loads one picture for the coloring screen. A cached copy shows immediately; catalog pictures are
+ * only re-downloaded after invalidateCatalogDrawings marks them stale (event pictures after 24 hours).
+ * `skip` = the caller already has the picture.
  */
 export function useCatalogDrawing(id: string | undefined, skip = false) {
   const [attempt, setAttempt] = useState(0);
@@ -166,8 +205,11 @@ export function useCatalogDrawing(id: string | undefined, skip = false) {
     const controller = new AbortController();
     const cached = getCachedDrawing(id);
     if (cached) { setArt(cached); setStatus('ready'); } else setStatus('loading');
-    const age = Date.now() - (fetchedAt.get(id) ?? 0);
-    if (cached && attempt === 0 && age >= 0 && age < DRAWING_MAX_AGE) return;
+    if (cached && attempt === 0 && isFresh(id)) {
+      console.log(`[Data] drawing ${id}: LOCAL (saved on phone) - no Supabase call`);
+      return;
+    }
+    console.log(`[Data] drawing ${id}: SUPABASE download (${cached ? 'changed on server or retry' : 'first time opened'})`);
     fetchDrawing(id, controller.signal)
       .then((fresh) => {
         if (!active) return;

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
 import { catalogKey, catalogUrl } from './catalog-config';
+import { catalogImageSource } from './catalog-image';
 import type { ArtProgress } from './number-progress';
 
 export type DrawingStory = { id: string; title: string; description: string; banner_url: string };
@@ -52,7 +53,11 @@ async function readEntry(key: string) {
 async function loadResource<T>(key: string, loader: () => Promise<T>, force: boolean): Promise<T> {
   const entry = await readEntry(key);
   const age = Date.now() - (entry?.fetchedAt ?? 0);
-  if (!force && entry && age >= 0 && age < MAX_AGE) return entry.data as T;
+  if (!force && entry && age >= 0 && age < MAX_AGE) {
+    console.log(`[Data] story ${key}: LOCAL (saved ${Math.round(age / 60_000)} min ago) - no Supabase call`);
+    return entry.data as T;
+  }
+  console.log(`[Data] story ${key}: SUPABASE`);
   const running = pending.get(key);
   if (running) return running as Promise<T>;
   const job = (async () => {
@@ -130,5 +135,5 @@ export function nextStoryChapter(chapters: StoryChapter[], drawingId: string) {
 }
 
 export function chapterImage(path: string | null) {
-  return path ? { uri: `${catalogUrl}/storage/v1/object/public/color-catalog/${path.split('/').map(encodeURIComponent).join('/')}` } : undefined;
+  return catalogImageSource(path);
 }

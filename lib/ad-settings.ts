@@ -58,11 +58,13 @@ export async function fetchAdSettings(platform: Platform): Promise<AdSettings | 
     const settings = parseSettings(row);
     if (!settings) throw new Error('Invalid ad settings');
     void AsyncStorage.setItem(storageKey, JSON.stringify(row)).catch(() => {});
+    console.log(`[Data] ad settings ${platform}: SUPABASE`);
     return settings;
   } catch (error) {
     console.warn('[Ads] Could not fetch ad settings', error);
     try {
       const cached = await AsyncStorage.getItem(storageKey);
+      console.log(`[Data] ad settings ${platform}: ${cached ? 'LOCAL (saved copy, Supabase unreachable)' : 'none available'}`);
       return cached ? parseSettings(JSON.parse(cached)) : null;
     } catch {
       return null;

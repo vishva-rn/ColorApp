@@ -19,6 +19,7 @@ export type EventDrawing = {
 } & Pick<NumberArt, 'palette' | 'regions'>;
 
 async function request<T>(table: string, query: URLSearchParams, signal?: AbortSignal): Promise<T> {
+  console.log(`[Data] ${table}: SUPABASE`);
   const response = await fetch(`${catalogUrl}/rest/v1/${table}?${query}`, {
     headers: { apikey: catalogKey }, signal,
   });

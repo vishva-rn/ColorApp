@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { catalogKey, catalogUrl } from './catalog-config';
+import { catalogImageSource } from './catalog-image';
 import type { ArtRegion, NumberArt } from './number-art';
 
 export const CATALOG_PAGE_SIZE = 20;
@@ -25,9 +26,7 @@ export type CatalogListItem = NumberArt & {
 };
 
 function outlineSource(path: string | null) {
-  if (!path) return undefined;
-  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-  return { uri: `${catalogUrl}/storage/v1/object/public/color-catalog/${encodedPath}` };
+  return catalogImageSource(path);
 }
 
 function toItem(row: PageRow, labels: Map<string, string>): CatalogListItem {
@@ -63,6 +62,7 @@ async function fetchCatalogPage(category: string | null, offset: number) {
   }
 
   const headers = { apikey: catalogKey };
+  console.log(`[Data] library page (offset ${offset}, ${category ?? 'all'}): SUPABASE`);
   const response = await fetch(`${endpoint}?${query}`, { headers: { ...headers, Prefer: 'count=exact' } });
   if (!response.ok) throw new Error('Catalog page request failed');
   const rows: LightRow[] = await response.json();
