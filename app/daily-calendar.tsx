@@ -10,7 +10,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import Artwork from '@/components/color-by-number/Artwork';
 import DailyChallengeCard from '@/components/color-by-number/DailyChallengeCard';
-import { refreshColorCatalog, useColorCatalog, type DailyChallenge } from '@/lib/color-catalog';
+import { useColorCatalog, type DailyChallenge } from '@/lib/color-catalog';
 import { loadDailyStreak, localDateKey } from '@/lib/daily-streak';
 import { setDrawingPreview } from '@/lib/drawing-preview';
 import { loadProgress } from '@/lib/number-progress';
@@ -61,7 +61,6 @@ export default function DailyCalendar() {
   const [today, setToday] = useState(localDateKey);
   const [streak, setStreak] = useState(loadDailyStreak);
   const [progress, setProgress] = useState(loadProgress);
-  const [refreshing, setRefreshing] = useState(false);
 
   useFocusEffect(useCallback(() => {
     let midnight: ReturnType<typeof setTimeout>;
@@ -92,15 +91,11 @@ export default function DailyCalendar() {
     router.push({ pathname: '/drawing', params: { artId: challenge.id } });
   }
 
-  async function refresh() {
-    setRefreshing(true);
-    try {
-      await refreshColorCatalog(true);
-      setProgress(loadProgress());
-      setStreak(loadDailyStreak());
-    } finally {
-      setRefreshing(false);
-    }
+  function refresh() {
+    const now = new Date();
+    setToday(localDateKey(now));
+    setProgress(loadProgress());
+    setStreak(loadDailyStreak(now));
   }
 
   return (
@@ -130,7 +125,7 @@ export default function DailyCalendar() {
         <ScrollView
           style={styles.list}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+          refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} />}
           contentContainerStyle={styles.grid}
         >
           {todayChallenge && (

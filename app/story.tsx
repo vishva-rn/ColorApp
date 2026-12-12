@@ -20,9 +20,9 @@ export default function StoryPage() {
 function StoryChapters({ storyId }: { storyId?: string }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { data, loading, error, refresh } = useDrawingStory(storyId);
+  const { data, loading, error, refresh, retry } = useDrawingStory(storyId);
   const [progress, setProgress] = useState(loadProgress);
-  useFocusEffect(useCallback(() => { setProgress(loadProgress()); refresh(false); }, [refresh]));
+  useFocusEffect(useCallback(() => { setProgress(loadProgress()); retry(); }, [retry]));
   const chapters = data?.chapters ?? [];
   const completed = chapters.filter((chapter) => chapterProgress(chapter, progress).complete).length;
   const colorsFinished = chapters.reduce((total, chapter) => total + chapterProgress(chapter, progress).count, 0);
@@ -33,7 +33,7 @@ function StoryChapters({ storyId }: { storyId?: string }) {
     router.push({ pathname: '/drawing', params: { artId: chapter.drawing_id, storyId } });
   }
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-    <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]} refreshControl={<RefreshControl tintColor="#3A3A3A" colors={['#3A3A3A']} refreshing={loading && Boolean(data)} onRefresh={() => refresh()} />}>
+    <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]} refreshControl={<RefreshControl tintColor="#3A3A3A" colors={['#3A3A3A']} refreshing={loading && Boolean(data)} onRefresh={() => { setProgress(loadProgress()); void refresh(); }} />}>
       {story && <>
         <View style={styles.hero}>
           <Image source={{ uri: story.banner_url }} cachePolicy="memory-disk" contentFit="cover" style={styles.banner} accessible={false} />
@@ -74,10 +74,10 @@ function StoryChapters({ storyId }: { storyId?: string }) {
               <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
             </Pressable>
           </>}
-          <StoryFeedback loading={false} error={error} empty={!error && !loading && !chapters.length ? 'The first chapter is coming soon.' : undefined} retry={() => refresh()} />
+          <StoryFeedback loading={false} error={error} empty={!error && !loading && !chapters.length ? 'The first chapter is coming soon.' : undefined} retry={retry} />
         </View>
       </>}
-      {!story && <StoryFeedback loading={loading} error={error} empty={!loading && !error ? 'This story is not available right now.' : undefined} retry={() => refresh()} />}
+      {!story && <StoryFeedback loading={loading} error={error} empty={!loading && !error ? 'This story is not available right now.' : undefined} retry={retry} />}
     </ScrollView>
     <Pressable accessibilityRole="button" accessibilityLabel="Back to stories" onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/stories')} style={[styles.back, { top: insets.top + 12 }]}><Ionicons name="arrow-back" size={24} color="#3A3A3A" /></Pressable>
   </SafeAreaView>;

@@ -30,11 +30,11 @@ const PALETTE_PADDING = 20;
 const SPEED_COLORER_LIMIT_MS = 5 * 60 * 1000;
 
 export default function Drawing() {
-  const { artId, rewardCompleted, storyId } = useLocalSearchParams<{ artId?: string; rewardCompleted?: string; storyId?: string }>();
-  return <DrawingPage key={`${storyId ?? ''}:${artId}`} artId={artId} storyId={storyId} rewardCompleted={rewardCompleted === '1'} />;
+  const { artId, rewardCompleted, skipOpenAd, storyId } = useLocalSearchParams<{ artId?: string; rewardCompleted?: string; skipOpenAd?: string; storyId?: string }>();
+  return <DrawingPage key={`${storyId ?? ''}:${artId}`} artId={artId} storyId={storyId} skipOpenAd={skipOpenAd === '1' || rewardCompleted === '1'} />;
 }
 
-function DrawingPage({ artId, rewardCompleted, storyId }: { artId?: string; rewardCompleted: boolean; storyId?: string }) {
+function DrawingPage({ artId, skipOpenAd, storyId }: { artId?: string; skipOpenAd: boolean; storyId?: string }) {
   const router = useRouter();
   const [preview] = useState(() => getDrawingPreview(artId));
   const [savedRegions] = useState(() => artId ? loadProgress()[artId] ?? [] : []);
@@ -55,12 +55,12 @@ function DrawingPage({ artId, rewardCompleted, storyId }: { artId?: string; rewa
   const openCanvas = useCallback(() => {
     if (openingAdStarted.current) return;
     openingAdStarted.current = true;
-    if (alreadyFinished || rewardCompleted || isMystery) {
+    if (alreadyFinished || skipOpenAd || isMystery) {
       setOpening(false);
       return;
     }
     void maybeShowInterstitial('drawing_open').finally(() => setOpening(false));
-  }, [alreadyFinished, rewardCompleted, isMystery]);
+  }, [alreadyFinished, skipOpenAd, isMystery]);
   const loading = !!artId && !art && (status === 'loading' || (!challenge && remote.status === 'loading'));
   const unavailable = (status === 'unavailable' && remote.status !== 'ready') || (!known && !challenge && remote.status === 'unavailable');
   if (loading || (art && opening)) {
@@ -346,11 +346,12 @@ function Coloring({ art, savedRegions, challengeDate, storyId }: { art: NumberAr
     return (
       <DrawingComplete
         onShown={() => {
-          if (completionScreenAd.current) return;
-          completionScreenAd.current = getCompletionAds().then((due) => {
+          completionScreenAd.current ??= getCompletionAds().then((due) => {
             if (due) return maybeShowInterstitial('drawing_complete');
           });
+          return completionScreenAd.current;
         }}
+        canOfferReview={!saveError && lastPaint.current?.completion ? () => focused.current && !leaving.current : undefined}
         art={art}
         filled={filled}
         earnedStreak={earnedStreak}

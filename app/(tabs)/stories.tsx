@@ -1,4 +1,3 @@
-import { useCallback } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,8 +10,8 @@ import StoryShade from '@/components/stories/StoryShade';
 
 export default function StoriesTab() {
   const router = useRouter();
-  const { data: stories, loading, error, refresh } = useDrawingStories();
-  useFocusEffect(useCallback(() => { refresh(false); }, [refresh]));
+  const { data: stories, loading, error, refresh, retry } = useDrawingStories();
+  useFocusEffect(retry);
   return <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
     <FlatList
       style={styles.list}
@@ -21,7 +20,7 @@ export default function StoriesTab() {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
       refreshing={loading && Boolean(stories)}
-      onRefresh={() => refresh()}
+      onRefresh={refresh}
       renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`Read ${item.title}`} onPress={() => router.push({ pathname: '/story', params: { storyId: item.id } })} style={styles.card}>
         <Image source={{ uri: item.banner_url }} cachePolicy="memory-disk" contentFit="cover" style={styles.banner} accessible={false} />
         <StoryShade />
@@ -30,7 +29,7 @@ export default function StoriesTab() {
           {item.description ? <Text numberOfLines={2} style={styles.description}>{item.description}</Text> : null}
         </View>
       </Pressable>}
-      ListFooterComponent={<StoryFeedback loading={loading && !stories} error={error} empty={!stories?.length && !error ? 'New stories are on their way. Come back soon.' : undefined} retry={() => refresh()} />}
+      ListFooterComponent={<StoryFeedback loading={loading && !stories} error={error} empty={!stories?.length && !error ? 'New stories are on their way. Come back soon.' : undefined} retry={retry} />}
     />
   </SafeAreaView>;
 }

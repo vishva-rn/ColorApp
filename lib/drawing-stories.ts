@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
-import { catalogKey, catalogUrl } from './catalog-config';
+import { catalogPath } from './catalog-config';
 import { catalogImageSource, preferServer } from './catalog-image';
+import { fetchCached, readCached, useDataVersion } from './data-cache';
 import type { ArtProgress } from './number-progress';
 
 export type DrawingStory = { id: string; title: string; description: string; banner_url: string };
@@ -18,87 +19,70 @@ export type StoryChapter = {
 };
 export type StoryDetail = { story: DrawingStory | null; chapters: StoryChapter[] };
 
-const MAX_AGE = 15 * 60_000;
 type Entry = { fetchedAt: number; data: unknown };
-const memory = new Map<string, Entry>();
-const pending = new Map<string, Promise<unknown>>();
 const cacheKey = (key: string) => `drawing-stories:v1:${key}`;
 
-async function requestRows<T>(table: string, query: URLSearchParams): Promise<T[]> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
-  try {
-    const response = await fetch(`${catalogUrl}/rest/v1/${table}?${query}`, {
-      headers: { apikey: catalogKey }, signal: controller.signal,
-    });
-    if (!response.ok) throw new Error('Could not load stories');
-    const rows: unknown = await response.json();
-    if (!Array.isArray(rows)) throw new Error('Invalid story response');
-    return rows as T[];
-  } finally { clearTimeout(timeout); }
+async function requestRows<T>(path: string, localOnly: boolean): Promise<T[]> {
+  if (localOnly) {
+    const saved = readCached<T[]>('stories', path);
+    if (!Array.isArray(saved)) throw new Error('No saved story response');
+    return saved;
+  }
+  const rows = await fetchCached<unknown>('stories', path);
+  if (!Array.isArray(rows)) throw new Error('Invalid story response');
+  return rows as T[];
 }
 
 async function readEntry(key: string) {
-  const hit = memory.get(key);
-  if (hit) return hit;
   try {
     const raw = await AsyncStorage.getItem(cacheKey(key));
     const entry = raw ? JSON.parse(raw) as Entry : undefined;
     if (entry && typeof entry.fetchedAt === 'number' && entry.data !== undefined) {
-      memory.set(key, entry);
+      if (key === 'list' && Array.isArray(entry.data)) {
+        entry.data = entry.data.map(withServerBanner);
+      } else if (key.startsWith('story:') && (entry.data as StoryDetail | undefined)?.story) {
+        const detail = entry.data as StoryDetail;
+        entry.data = { ...detail, story: withServerBanner(detail.story!) };
+      }
       return entry;
     }
   } catch { /* A network request can recover missing or invalid saved data. */ }
 }
 
-async function loadResource<T>(key: string, loader: () => Promise<T>, force: boolean): Promise<T> {
-  const entry = await readEntry(key);
-  const age = Date.now() - (entry?.fetchedAt ?? 0);
-  if (!force && entry && age >= 0 && age < MAX_AGE) {
-    console.log(`[Data] story ${key}: LOCAL (saved ${Math.round(age / 60_000)} min ago) - no Supabase call`);
-    return entry.data as T;
-  }
-  console.log(`[Data] story ${key}: SUPABASE`);
-  const running = pending.get(key);
-  if (running) return running as Promise<T>;
-  const job = (async () => {
-    const data = await loader();
-    const next = { fetchedAt: Date.now(), data };
-    memory.set(key, next);
-    await AsyncStorage.setItem(cacheKey(key), JSON.stringify(next)).catch(() => {});
-    return data;
-  })();
-  pending.set(key, job);
-  try { return await job; } finally { pending.delete(key); }
-}
-
-function useStoryResource<T>(key: string | undefined, loader: () => Promise<T>) {
+function useStoryResource<T>(key: string | undefined, loader: (localOnly: boolean) => Promise<T>) {
   const [state, setState] = useState<{ key?: string; data?: T; loading: boolean; error: boolean }>({ loading: Boolean(key), error: false });
-  const [attempt, setAttempt] = useState({ value: 0, force: false });
-  const refresh = useCallback((force = true) => setAttempt((current) => ({ value: current.value + 1, force })), []);
+  const [attempt, setAttempt] = useState(0);
+  const version = useDataVersion('stories');
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  const refresh = useCallback(async () => {
+    if (!key) return;
+    const data = await loader(true).catch(() => undefined);
+    if (data !== undefined) setState((current) => current.key === key
+      ? { ...current, data, error: false }
+      : current);
+  }, [key, loader]);
   useEffect(() => {
     if (!key) return;
     let active = true;
     setState((current) => ({ key, data: current.key === key ? current.data : undefined, loading: true, error: false }));
     void (async () => {
       const cached = await readEntry(key);
-      if (active && cached) setState({ key, data: cached.data as T, loading: true, error: false });
-      const data = await loadResource(key, loader, attempt.force);
+      if (!active) return;
+      if (cached) setState((current) => ({ ...current, data: current.data ?? (cached.data as T) }));
+      const data = await loader(false);
       if (active) setState({ key, data, loading: false, error: false });
     })().catch(() => {
-      if (active) setState((current) => ({ ...current, loading: false, error: true }));
+      if (active) setState((current) => ({ ...current, loading: false, error: current.data === undefined }));
     });
     return () => { active = false; };
-  }, [key, loader, attempt]);
-  return { data: state.key === key ? state.data : undefined, loading: Boolean(key) && (state.key !== key || state.loading), error: state.key === key && state.error, refresh };
+  }, [key, loader, attempt, version]);
+  return { data: state.key === key ? state.data : undefined, loading: Boolean(key) && (state.key !== key || state.loading), error: state.key === key && state.error, refresh, retry };
 }
 
-async function listStories() {
+async function listStories(localOnly: boolean) {
   const stories: DrawingStory[] = [];
   for (let offset = 0; ; offset += 100) {
-    const rows = await requestRows<StoryRow>('drawing_stories', new URLSearchParams({
-      select: 'id,title,description,banner_url,banner_url_server', order: 'sort_order.asc,id.asc', limit: '100', offset: String(offset),
-    }));
+    const rows = await requestRows<StoryRow>(catalogPath('/stories', { offset }), localOnly);
     stories.push(...rows.map(withServerBanner));
     if (rows.length < 100) return stories;
   }
@@ -107,16 +91,14 @@ async function listStories() {
 export function useDrawingStories() { return useStoryResource('list', listStories); }
 
 export function useDrawingStory(id?: string) {
-  const loader = useCallback(async (): Promise<StoryDetail> => {
-    const [row] = await requestRows<StoryRow>('drawing_stories', new URLSearchParams({ select: 'id,title,description,banner_url,banner_url_server', id: `eq.${id}`, limit: '1' }));
+  const loader = useCallback(async (localOnly: boolean): Promise<StoryDetail> => {
+    if (!id) return { story: null, chapters: [] };
+    const [row] = await requestRows<StoryRow>(catalogPath('/stories', { id }), localOnly);
     if (!row) return { story: null, chapters: [] };
     const story = withServerBanner(row);
     const chapters: StoryChapter[] = [];
     for (let offset = 0; ; offset += 100) {
-      const rows = await requestRows<StoryChapter>('drawing_story_chapters', new URLSearchParams({
-        select: 'story_id,position,drawing_id,title,caption,outline_path,outline_url_server,region_ids', story_id: `eq.${id}`,
-        order: 'position.asc', limit: '100', offset: String(offset),
-      }));
+      const rows = await requestRows<StoryChapter>(catalogPath('/stories/pages', { storyId: id, offset }), localOnly);
       chapters.push(...rows);
       if (rows.length < 100) return { story, chapters };
     }
@@ -142,7 +124,7 @@ export function chapterImage(path: string | null, serverUrl?: string | null) {
 
 type StoryRow = DrawingStory & { banner_url_server?: string | null };
 
-/** Prefer our image server for the banner; keep the Supabase URL for rows without one. */
+/** Prefer the existing image CDN; fetch legacy catalog images through the API. */
 function withServerBanner({ banner_url_server, ...story }: StoryRow): DrawingStory {
   return { ...story, banner_url: preferServer(banner_url_server, story.banner_url) };
 }

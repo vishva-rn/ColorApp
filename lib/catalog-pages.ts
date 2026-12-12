@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { catalogKey, catalogUrl } from './catalog-config';
+import { catalogPath } from './catalog-config';
 import { catalogImageSource } from './catalog-image';
+import { fetchCached, readCached, useDataVersion } from './data-cache';
 import type { ArtRegion, NumberArt } from './number-art';
 
 export const CATALOG_PAGE_SIZE = 20;
@@ -26,10 +27,6 @@ export type CatalogListItem = NumberArt & {
   mysteryDate: string | null;
 };
 
-function outlineSource(path: string | null) {
-  return catalogImageSource(path);
-}
-
 function toItem(row: PageRow, labels: Map<string, string>): CatalogListItem {
   return {
     id: row.id,
@@ -45,42 +42,8 @@ function toItem(row: PageRow, labels: Map<string, string>): CatalogListItem {
   };
 }
 
-async function fetchCatalogPage(category: string | null, offset: number) {
-  // Filter story assignments on the server, before counting and paginating.
-  const endpoint = `${catalogUrl}/rest/v1/canvas_drawings`;
-  const columns = 'id,title,category_id,outline_path,outline_url_server,size,line_width,added_at,mystery_date';
-  const query = new URLSearchParams({
-    select: columns,
-    is_published: 'eq.true',
-    order: 'added_at.desc.nullslast,sort_order.asc,id.asc',
-    limit: String(CATALOG_PAGE_SIZE),
-    offset: String(offset),
-  });
-  if (category !== null) {
-    query.set('select', `${columns},matching:catalog_drawing_categories()`);
-    query.set('matching.category_id', `eq.${category}`);
-    query.set('or', `(category_id.eq.${category},matching.not.is.null)`);
-  }
-
-  const headers = { apikey: catalogKey };
-  console.log(`[Data] library page (offset ${offset}, ${category ?? 'all'}): SUPABASE`);
-  const response = await fetch(`${endpoint}?${query}`, { headers: { ...headers, Prefer: 'count=exact' } });
-  if (!response.ok) throw new Error('Catalog page request failed');
-  const rows: LightRow[] = await response.json();
-  const total = Number(response.headers.get('content-range')?.split('/')[1]);
-  if (!Number.isInteger(total) || total < 0) throw new Error('Catalog count is unavailable');
-
-  // Download vector paths only for cards without an outline image.
-  const missingOutlines = rows.filter((row) => !row.outline_path).map((row) => row.id);
-  if (missingOutlines.length === 0) return { rows, total };
-
-  const vectorQuery = new URLSearchParams({ select: 'id,regions,palette', id: `in.(${missingOutlines.join(',')})` });
-  const vectorResponse = await fetch(`${catalogUrl}/rest/v1/catalog_drawings?${vectorQuery}`, { headers });
-  if (!vectorResponse.ok) throw new Error('Catalog thumbnail request failed');
-  const vectors: VectorThumbnail[] = await vectorResponse.json();
-  const byId = new Map(vectors.map((vector) => [vector.id, vector]));
-  return { rows: rows.map((row) => ({ ...row, ...byId.get(row.id) })), total };
-}
+const pagePath = (category: string | null, page: number) =>
+  catalogPath('/catalog/page', { category, offset: (page - 1) * CATALOG_PAGE_SIZE });
 
 type CatalogPage = { rows: PageRow[]; total: number };
 type CatalogState = {
@@ -96,20 +59,21 @@ const emptyRows: PageRow[] = [];
 export function usePagedDrawings(category: string | null, labels: Map<string, string>, enabled = true) {
   const [state, setState] = useState<CatalogState | null>(null);
   const request = useRef(0);
+  const selection = useRef({ category, page: 1 });
+  const version = useDataVersion('catalog');
 
-  const loadPage = useCallback(async (page: number, reset = false) => {
+  const loadPage = useCallback(async (page: number) => {
     if (!enabled) return;
     const id = ++request.current;
-    const offset = (page - 1) * CATALOG_PAGE_SIZE;
-    setState((current) => ({
-      category,
-      page,
-      pages: !reset && current?.category === category ? current.pages : {},
-      loading: true,
-      error: false,
-    }));
+    const path = pagePath(category, page);
+    const saved = readCached<CatalogPage>('catalog', path);
+    selection.current = { category, page };
+    setState((current) => {
+      const pages = current?.category === category ? current.pages : {};
+      return { category, page, pages: saved ? { ...pages, [page]: saved } : pages, loading: true, error: false };
+    });
     try {
-      const result = await fetchCatalogPage(category, offset);
+      const result = await fetchCached<CatalogPage>('catalog', path);
       if (id !== request.current) return;
       setState((current) => current && {
         ...current,
@@ -123,39 +87,39 @@ export function usePagedDrawings(category: string | null, labels: Map<string, st
   }, [category, enabled]);
 
   useEffect(() => {
-    void loadPage(1, true);
+    void loadPage(selection.current.category === category ? selection.current.page : 1);
     return () => { request.current += 1; };
-  }, [loadPage]);
+  }, [category, loadPage, version]);
 
   const current = enabled && state?.category === category ? state : null;
   const page = current?.page ?? 1;
   const result = current?.pages[page];
   const rows = result?.rows ?? emptyRows;
   const total = result?.total ?? null;
-  const loading = enabled && (current?.loading ?? true);
-  const error = current?.error ?? false;
+  const loading = enabled && !result && (current?.loading ?? true);
+  const error = !result && (current?.error ?? false);
   const items = useMemo(() => rows.map((row) => toItem(row, labels)), [rows, labels]);
   const hasMore = total !== null && page * CATALOG_PAGE_SIZE < total;
 
-  function showCachedPage(target: number) {
-    if (current?.pages[target]) setState({ ...current, page: target, error: false });
-  }
-
   function next() {
     if (!current || loading || error || !hasMore) return;
-    const target = page + 1;
-    if (current.pages[target]) showCachedPage(target);
-    else void loadPage(target);
+    void loadPage(page + 1);
   }
 
   function previous() {
-    if (!loading && page > 1) showCachedPage(page - 1);
+    if (!loading && page > 1) void loadPage(page - 1);
   }
 
   const retry = useCallback(() => {
     if (!result) return loadPage(page);
   }, [loadPage, page, result]);
-  const refresh = useCallback(() => loadPage(1, true), [loadPage]);
+  const refresh = useCallback(() => {
+    if (!enabled) return;
+    const saved = readCached<CatalogPage>('catalog', pagePath(category, page));
+    if (saved) setState((current) => current?.category === category && current.page === page
+      ? { ...current, pages: { ...current.pages, [page]: saved }, error: false }
+      : current);
+  }, [category, enabled, page]);
 
   return { items, page, total, loading, error, hasMore, next, previous, retry, refresh };
 }

@@ -6,7 +6,10 @@ export function useDrawingMusicPlayback(track: number, playing: boolean) {
     if (!playing) return;
     const audio = new Audio(Asset.fromModule(track).uri);
     audio.loop = true;
-    audio.volume = 0.3;
+    audio.volume = 0.6;
+    audio.defaultPlaybackRate = 0.9;
+    audio.playbackRate = 0.9;
+    audio.preservesPitch = true;
 
     const tryPlay = () => {
       void audio.play().then(() => {

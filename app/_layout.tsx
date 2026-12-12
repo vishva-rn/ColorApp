@@ -8,13 +8,15 @@ import NoInternetScreen from '@/components/no-internet-screen';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { InternetConnectionContext, useNetworkConnectivity } from '@/hooks/use-network-connectivity';
 import { initializeAds } from '@/lib/ads';
+import { flushCatalogCompletions, hasCachedCatalog, refreshColorCatalog } from '@/lib/color-catalog';
+import { checkDataVersion } from '@/lib/data-cache';
 import { initRybbit, trackScreen } from '@/lib/rybbit';
 import { trackInstallAttribution } from '@/lib/install-attribution';
 import * as Clarity from "@microsoft/react-native-clarity";
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
@@ -29,7 +31,21 @@ export const unstable_settings = {
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const { isConnected, refreshConnectivity } = useNetworkConnectivity();
-  const offline = isConnected === false;
+  const offline = isConnected === false && !hasCachedCatalog();
+
+  useEffect(() => {
+    if (isConnected === false) return;
+    const sync = async () => {
+      await checkDataVersion();
+      await refreshColorCatalog();
+      await flushCatalogCompletions();
+    };
+    void sync();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void sync();
+    });
+    return () => subscription.remove();
+  }, [isConnected]);
 
   useEffect(() => {
     if (!offline) return;

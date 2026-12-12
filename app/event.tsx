@@ -7,9 +7,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { eventDrawingArtwork, fetchColoringEvent, fetchEventDrawings, type ColoringEvent, type EventDrawing } from '@/lib/coloring-events';
 import Artwork from '@/components/color-by-number/Artwork';
+import { useDataVersion } from '@/lib/data-cache';
 import { loadProgress } from '@/lib/number-progress';
-import { fetchAdPlacement, useAdPlacement } from '@/lib/ad-placements';
-import { initializeAds, showHintReward } from '@/lib/ads';
+import { fetchDrawingAdMode, useDrawingAdMode } from '@/lib/ad-placements';
+import { initializeAds, showDrawingCardInterstitial, showHintReward } from '@/lib/ads';
 import { setDrawingPreview } from '@/lib/drawing-preview';
 import { selectEventRewardDrawings } from '@/lib/event-rewards';
 import { trackClick, trackEvent } from '@/lib/rybbit';
@@ -24,28 +25,35 @@ function EventGallery({ eventId }: { eventId?: string }) {
   const [event, setEvent] = useState<ColoringEvent | null>(null);
   const [drawings, setDrawings] = useState<EventDrawing[]>([]);
   const [attempt, setAttempt] = useState(0);
+  const version = useDataVersion('events');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [width, setWidth] = useState(0);
   const [progress, setProgress] = useState(loadProgress);
-  const rewardsEnabled = useAdPlacement('event_drawing_reward', true);
+  const adMode = useDrawingAdMode('event_drawing_reward', true);
   const rewardDrawings = useMemo(() => selectEventRewardDrawings(drawings), [drawings]);
   const rewardPending = useRef(false);
   const [rewardDrawingId, setRewardDrawingId] = useState<string | null>(null);
 
-  function openDrawing(drawing: EventDrawing, rewardCompleted = false) {
+  function openDrawing(drawing: EventDrawing, skipOpenAd = false) {
     setDrawingPreview(eventDrawingArtwork(drawing));
-    router.push({ pathname: '/drawing', params: { artId: drawing.id, rewardCompleted: rewardCompleted ? '1' : '0' } });
+    router.push({ pathname: '/drawing', params: { artId: drawing.id, skipOpenAd: skipOpenAd ? '1' : '0' } });
   }
 
   async function handleDrawingPress(drawing: EventDrawing) {
     if (rewardPending.current) return;
-    trackClick('event_drawing', { drawing_id: drawing.id, event_id: eventId ?? null, placement: 'event_drawing_reward', reward_enabled: rewardsEnabled && rewardDrawings.has(drawing.id) });
-    if (!rewardsEnabled || !rewardDrawings.has(drawing.id)) { openDrawing(drawing); return; }
+    trackClick('event_drawing', { drawing_id: drawing.id, event_id: eventId ?? null, placement: 'event_drawing_reward', reward_enabled: adMode === 'rewarded' && rewardDrawings.has(drawing.id) });
+    if (!rewardDrawings.has(drawing.id)) { openDrawing(drawing, true); return; }
     rewardPending.current = true;
     setRewardDrawingId(drawing.id);
     try {
-      if (!await fetchAdPlacement('event_drawing_reward')) { openDrawing(drawing); return; }
+      const mode = await fetchDrawingAdMode('event_drawing_reward');
+      if (mode === 'none') { openDrawing(drawing, true); return; }
+      if (mode === 'interstitial') {
+        await showDrawingCardInterstitial('event_drawing_reward').catch(() => undefined);
+        openDrawing(drawing, true);
+        return;
+      }
       await initializeAds();
       trackEvent('reward_ad_requested', { drawing_id: drawing.id, event_id: eventId ?? null, placement: 'event_drawing_reward' });
       const result = await showHintReward('event_drawing_reward');
@@ -86,7 +94,7 @@ function EventGallery({ eventId }: { eventId?: string }) {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [eventId, attempt]);
+  }, [eventId, attempt, version]);
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -108,12 +116,12 @@ function EventGallery({ eventId }: { eventId?: string }) {
             const filledCount = drawing.regions.filter(({ id }) => painted.has(id)).length;
             const complete = drawing.regions.length > 0 && filledCount === drawing.regions.length;
             const percentage = drawing.regions.length ? Math.floor(filledCount / drawing.regions.length * 100) : 0;
-            const requiresReward = rewardsEnabled && rewardDrawings.has(drawing.id);
+            const showAdBadge = adMode !== 'none' && rewardDrawings.has(drawing.id);
             return (
-            <Pressable key={drawing.id} accessibilityRole="button" accessibilityLabel={`${drawing.title}, ${complete ? 'completed' : `${percentage}% complete`}${requiresReward ? ', watch ad to open' : ''}`} disabled={rewardDrawingId !== null} accessibilityState={{ disabled: rewardDrawingId !== null, busy: rewardDrawingId === drawing.id }} onPress={() => void handleDrawingPress(drawing)} style={[styles.tile, { width: (width - 12) / 2 }]}>
+            <Pressable key={drawing.id} accessibilityRole="button" accessibilityLabel={`${drawing.title}, ${complete ? 'completed' : `${percentage}% complete`}${showAdBadge ? ', watch ad to open' : ''}`} disabled={rewardDrawingId !== null} accessibilityState={{ disabled: rewardDrawingId !== null, busy: rewardDrawingId === drawing.id }} onPress={() => void handleDrawingPress(drawing)} style={[styles.tile, { width: (width - 12) / 2 }]}>
               <View pointerEvents="none" style={styles.preview}>
                 <Artwork art={eventDrawingArtwork(drawing)} filled={filled} outlineOnly={filledCount === 0} hideNumbers />
-                {requiresReward && <View style={styles.playBadge}>
+                {showAdBadge && <View style={styles.playBadge}>
                   {rewardDrawingId === drawing.id ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Ionicons name="play" size={18} color="#FFFFFF" accessible={false} />}
                 </View>}
               </View>

@@ -2,8 +2,9 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
-import { catalogKey, catalogUrl } from './catalog-config';
-import { catalogImageSource } from './catalog-image';
+import { catalogFetch } from './catalog-config';
+import { catalogImageSource, migrateCachedImage } from './catalog-image';
+import { dataVersion, useDataVersion } from './data-cache';
 import { fetchEventDrawing } from './coloring-events';
 import type { ArtGradient, ArtRegion, NumberArt } from './number-art';
 
@@ -30,17 +31,11 @@ export type FullDrawing = NumberArt & { categoryIds: string[] };
 const PREFIX = 'catalog-drawing-';
 const memory = new Map<string, FullDrawing>();
 const fetchedAt = new Map<string, number>();
-/** Event pictures are re-checked after a day; catalog pictures only when the server marks them changed. */
-const EVENT_DRAWING_MAX_AGE = 24 * 60 * 60_000;
 const EVENT_PREFIX = 'event-';
 let warmed = false;
 
 function cacheFile(id: string) {
   return new File(Paths.document, `${PREFIX}${encodeURIComponent(id)}.json`);
-}
-
-function outlineSource(path: string | null) {
-  return catalogImageSource(path);
 }
 
 function toFull(row: DrawingRow): FullDrawing {
@@ -65,7 +60,7 @@ function parse(raw: string | null | undefined): FullDrawing | undefined {
   if (!raw) return undefined;
   try {
     const art = JSON.parse(raw) as FullDrawing;
-    return art?.regions?.length ? art : undefined;
+    return art?.regions?.length ? { ...art, outline: migrateCachedImage(art.outline), painted: migrateCachedImage(art.painted) } : undefined;
   } catch {
     return undefined;
   }
@@ -165,8 +160,7 @@ function isFresh(id: string): boolean {
   const timestamp = fetchedAt.get(id);
   if (timestamp === undefined || timestamp <= 0) return false;
   if (!id.startsWith(EVENT_PREFIX)) return true;
-  const age = Date.now() - timestamp;
-  return age >= 0 && age < EVENT_DRAWING_MAX_AGE;
+  return dataVersion('events') === undefined;
 }
 
 async function fetchDrawing(id: string, signal?: AbortSignal): Promise<FullDrawing | null> {
@@ -177,9 +171,9 @@ async function fetchDrawing(id: string, signal?: AbortSignal): Promise<FullDrawi
     writeCached(art);
     return art;
   }
-  const response = await fetch(`${catalogUrl}/rest/v1/rpc/get_catalog_drawing`, {
+  const response = await catalogFetch('/catalog/drawing', {
     method: 'POST',
-    headers: { apikey: catalogKey, 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_id: id }),
     signal,
   });
@@ -193,11 +187,13 @@ async function fetchDrawing(id: string, signal?: AbortSignal): Promise<FullDrawi
 
 /**
  * Loads one picture for the coloring screen. A cached copy shows immediately; catalog pictures are
- * only re-downloaded after invalidateCatalogDrawings marks them stale (event pictures after 24 hours).
+ * only re-downloaded after invalidation; event pictures use the shared revision cache.
  * `skip` = the caller already has the picture.
  */
 export function useCatalogDrawing(id: string | undefined, skip = false) {
   const [attempt, setAttempt] = useState(0);
+  const eventVersion = useDataVersion('events');
+  const currentEventVersion = id?.startsWith(EVENT_PREFIX) ? eventVersion : undefined;
   const [art, setArt] = useState<FullDrawing | undefined>(() => (id && !skip ? getCachedDrawing(id) : undefined));
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'unavailable'>(() => (art ? 'ready' : 'loading'));
 
@@ -208,10 +204,10 @@ export function useCatalogDrawing(id: string | undefined, skip = false) {
     const cached = getCachedDrawing(id);
     if (cached) { setArt(cached); setStatus('ready'); } else setStatus('loading');
     if (cached && attempt === 0 && isFresh(id)) {
-      console.log(`[Data] drawing ${id}: LOCAL (saved on phone) - no Supabase call`);
+      console.log(`[Data] drawing ${id}: LOCAL (saved on phone) - no API call`);
       return;
     }
-    console.log(`[Data] drawing ${id}: SUPABASE download (${cached ? 'changed on server or retry' : 'first time opened'})`);
+    console.log(`[Data] drawing ${id}: NODE API download (${cached ? 'changed on server or retry' : 'first time opened'})`);
     fetchDrawing(id, controller.signal)
       .then((fresh) => {
         if (!active) return;
@@ -219,7 +215,7 @@ export function useCatalogDrawing(id: string | undefined, skip = false) {
       })
       .catch(() => { if (active && !cached) setStatus('unavailable'); });
     return () => { active = false; controller.abort(); };
-  }, [id, skip, attempt]);
+  }, [id, skip, attempt, currentEventVersion]);
 
   return { art, status, retry: () => setAttempt((value) => value + 1) };
 }

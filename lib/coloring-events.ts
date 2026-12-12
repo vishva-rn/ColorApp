@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { catalogKey, catalogUrl } from './catalog-config';
-import { catalogImageSource } from './catalog-image';
+import { catalogPath } from './catalog-config';
+import { fetchCached, readCached, useDataVersion } from './data-cache';
+import { catalogImageSource, preferServer } from './catalog-image';
 import type { NumberArt } from './number-art';
 
 export type ColoringEvent = {
@@ -21,46 +22,40 @@ export type EventDrawing = {
   line_width: number | null;
 } & Pick<NumberArt, 'palette' | 'regions'>;
 
-async function request<T>(table: string, query: URLSearchParams, signal?: AbortSignal): Promise<T> {
-  console.log(`[Data] ${table}: SUPABASE`);
-  const response = await fetch(`${catalogUrl}/rest/v1/${table}?${query}`, {
-    headers: { apikey: catalogKey }, signal,
-  });
-  if (!response.ok) throw new Error('Could not load event');
-  return response.json();
+function withBanner(event: ColoringEvent): ColoringEvent {
+  return { ...event, banner_url: preferServer(undefined, event.banner_url) };
 }
 
 export function useColoringEvents(enabled = true) {
   const [events, setEvents] = useState<ColoringEvent[]>([]);
-  const [attempt, setAttempt] = useState(0);
-  const refresh = useCallback(() => setAttempt((value) => value + 1), []);
+  const version = useDataVersion('events');
+  const refresh = useCallback(() => {
+    if (!enabled) return;
+    const saved = readCached<ColoringEvent[]>('events', '/events');
+    if (Array.isArray(saved)) setEvents(saved.map(withBanner));
+  }, [enabled]);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    void request<ColoringEvent[]>('coloring_events', new URLSearchParams({
-      select: 'id,title,description,banner_url,button_text', order: 'sort_order.asc,id.asc',
-    }), controller.signal).then(setEvents).catch((error) => {
+    void fetchCached<ColoringEvent[]>('events', '/events', { signal: controller.signal }).then((rows) => {
+      if (!controller.signal.aborted) setEvents(rows.map(withBanner));
+    }).catch((error) => {
       if (!controller.signal.aborted) console.warn('[Events] Could not load events', error);
     });
     return () => controller.abort();
-  }, [attempt, enabled]);
+  }, [enabled, version]);
   return { events, refresh };
 }
 
 export function fetchColoringEvent(id: string, signal?: AbortSignal) {
-  return request<ColoringEvent[]>('coloring_events', new URLSearchParams({
-    select: 'id,title,description,banner_url,button_text', id: `eq.${id}`, limit: '1',
-  }), signal).then((rows) => rows[0] ?? null);
+  return fetchCached<ColoringEvent[]>('events', catalogPath('/events', { id }), { signal }).then((rows) => rows[0] ? withBanner(rows[0]) : null);
 }
 
 export async function fetchEventDrawings(eventId: string, signal?: AbortSignal) {
   const drawings: EventDrawing[] = [];
   const batchSize = 100;
   while (true) {
-    const rows = await request<EventDrawing[]>('event_drawings', new URLSearchParams({
-      select: 'id,title,preview_url,outline_url,preview_url_server,outline_url_server,size,line_width,palette,regions', event_id: `eq.${eventId}`,
-      order: 'sort_order.asc,id.asc', offset: String(drawings.length), limit: String(batchSize),
-    }), signal);
+    const rows = await fetchCached<EventDrawing[]>('events', catalogPath('/events/drawings', { eventId, offset: drawings.length }), { signal });
     drawings.push(...rows);
     if (rows.length < batchSize) return drawings;
   }
@@ -75,11 +70,7 @@ export function eventDrawingArtwork(row: EventDrawing): NumberArt {
 }
 
 export async function fetchEventDrawing(id: string, signal?: AbortSignal): Promise<NumberArt | null> {
-  const rows = await request<EventDrawing[]>(
-    'event_drawings', new URLSearchParams({
-      select: 'id,title,event_id,outline_url,preview_url,outline_url_server,preview_url_server,size,line_width,palette,regions', id: `eq.${id}`, limit: '1',
-    }), signal,
-  );
+  const rows = await fetchCached<EventDrawing[]>('events', catalogPath('/events/drawings', { id }), { signal });
   const row = rows[0];
   if (!row) return null;
   if (!row.palette.length || !row.regions.length) throw new Error('Event drawing is not ready');

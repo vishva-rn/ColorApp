@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform, TurboModuleRegistry } from 'react-native';
 import type { AdDisplayFailedInfo, AdLoadFailedInfo } from 'react-native-applovin-max';
+import type { DrawingAdPlacement } from './drawing-ad-mode';
 import type { AdUnits } from './ad-settings';
 import { trackEvent } from './rybbit';
 
 type MaxSdk = typeof import('react-native-applovin-max');
-type Placement = 'drawing_open' | 'drawing_complete' | 'drawing_complete_back' | 'drawing_save';
+type Placement = 'drawing_open' | 'drawing_complete' | 'drawing_complete_back' | 'drawing_save' | DrawingAdPlacement;
 
 const APPLOVIN_SDK_KEY = 'W47oV8VE8nU_o-1oBwWB00-8zeTa7o4nJ6nhx9zSIou8leIb3t0r02NJgHiVZaaVdQ7z1JN2qWG0zTuhPVxU-S';
 const OPENS_PER_AD = 3;

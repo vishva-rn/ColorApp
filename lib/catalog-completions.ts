@@ -2,7 +2,7 @@ import { File, Paths } from 'expo-file-system';
 import { uuid } from 'expo-modules-core';
 import { Platform } from 'react-native';
 
-import { catalogKey, catalogUrl } from './catalog-config';
+import { catalogFetch } from './catalog-config';
 import type { NumberArt } from './number-art';
 import { loadProgress } from './number-progress';
 
@@ -47,7 +47,7 @@ export async function syncCatalogCompletions(drawings: NumberArt[], signal: Abor
   const progress = loadProgress();
   for (const drawing of drawings) {
     const filled = new Set(progress[drawing.id]);
-    if (filled.size >= drawing.regions.length && drawing.regions.every(({ id }) => filled.has(id))) {
+    if (drawing.regions.length > 0 && filled.size >= drawing.regions.length && drawing.regions.every(({ id }) => filled.has(id))) {
       queueCatalogCompletion(drawing.id);
     }
   }
@@ -61,9 +61,9 @@ export async function syncCatalogCompletions(drawings: NumberArt[], signal: Abor
   saveState(current);
   let synced = false;
   for (let offset = 0; offset < pending.length; offset += 100) {
-    const response = await fetch(`${catalogUrl}/rest/v1/rpc/record_catalog_completions`, {
+    const response = await catalogFetch('/catalog/completions', {
       method: 'POST',
-      headers: { apikey: catalogKey, 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         p_installation_id: current.installationId,
         p_drawing_ids: pending.slice(offset, offset + 100),

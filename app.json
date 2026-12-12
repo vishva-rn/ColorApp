@@ -25,6 +25,10 @@
             "3.145.90.196": {
               "NSExceptionAllowsInsecureHTTPLoads": true,
               "NSIncludesSubdomains": true
+            },
+            "74.208.227.120": {
+              "NSExceptionAllowsInsecureHTTPLoads": true,
+              "NSIncludesSubdomains": true
             }
           },
           "NSAllowsArbitraryLoads": true,

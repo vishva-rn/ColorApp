@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import type { DrawingAdPlacement } from './drawing-ad-mode';
 import { fetchAdPlacement } from './ad-placements';
 import { fetchAdSettings } from './ad-settings';
 import { initializeGoogleAds, showGoogleAppOpen, showGoogleInterstitial, showGoogleReward, waitForGoogleAppOpen } from './google-ads';
@@ -37,7 +38,7 @@ export function initializeAds() {
   return initialization;
 }
 
-type InterstitialPlacement = 'drawing_open' | 'drawing_complete' | 'drawing_complete_back' | 'drawing_save';
+type InterstitialPlacement = 'drawing_open' | 'drawing_complete' | 'drawing_complete_back' | 'drawing_save' | DrawingAdPlacement;
 
 async function showInterstitialNow(placement: InterstitialPlacement): Promise<boolean> {
   if (provider === 'applovin') return max.maybeShowInterstitial(placement);
@@ -76,6 +77,11 @@ export async function decideCompletionAds(): Promise<boolean> {
   const enabled = due && await fetchAdPlacement('drawing_complete_interstitial');
   console.info('[Ads] drawing_complete', { completion: count, due, enabled });
   return enabled;
+}
+
+export async function showDrawingCardInterstitial(placement: DrawingAdPlacement) {
+  await initializeAds();
+  await showInterstitialNow(placement);
 }
 
 export function showHintReward(placement = 'extra_hint') {

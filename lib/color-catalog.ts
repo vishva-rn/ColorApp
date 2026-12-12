@@ -1,9 +1,10 @@
 import { File, Paths } from 'expo-file-system';
-import { useEffect, useSyncExternalStore } from 'react';
-import { AppState, Platform } from 'react-native';
+import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
+import { checkDataVersion, dataVersion } from './data-cache';
 
 import { queueCatalogCompletion, syncCatalogCompletions } from './catalog-completions';
-import { catalogKey, catalogUrl } from './catalog-config';
+import { catalogFetch } from './catalog-config';
 import { catalogImageSource } from './catalog-image';
 import { INTEREST_ART } from './interest-art';
 import { MOSAIC_SUNRISE } from './mosaic-sunrise';
@@ -60,6 +61,7 @@ type CatalogData = {
 };
 export type DailyChallenge = NumberArt & { challengeDate: string };
 type CachedCatalog = CatalogData & {
+  version?: string;
   fetchedAt?: number;
   syncedAt?: string;
   savedDrawings?: (DrawingRow & { categoryLabel: string })[];
@@ -100,7 +102,6 @@ const initialCatalog: Catalog = {
 const cacheKey = 'color-catalog-v2.json';
 // Older full-catalog cache: read once to show something instantly, then replaced by a full sync.
 const legacyCacheKey = 'color-catalog-v1.json';
-const CATALOG_MAX_AGE = 15 * 60_000;
 const DAILY_KEEP_DAYS = 30;
 const listeners = new Set<() => void>();
 let catalog = initialCatalog;
@@ -343,24 +344,21 @@ function publishCatalog(next: Catalog) {
 export function refreshColorCatalog(force = false): Promise<void> {
   if (pendingRefresh) return pendingRefresh;
   readCache();
-  const now = Date.now();
-  const fetchedAt = cachedData?.fetchedAt ?? 0;
-  // Persist freshness across launches, but always check again on a new local day.
-  const sameDay = new Date(fetchedAt).toDateString() === new Date(now).toDateString();
-  const fresh = fetchedAt <= now && now - fetchedAt < CATALOG_MAX_AGE && sameDay;
-  if (!force && (fresh || now - lastRefresh < 30_000)) {
-    console.log(`[Data] catalog: LOCAL (saved on phone, checked ${Math.round((now - fetchedAt) / 60_000)} min ago) - no Supabase call`);
+  const version = dataVersion('catalog');
+  if (cachedData && (!version || cachedData.version === version)) {
+    console.log('[Data] catalog: LOCAL (current or version unavailable) - no catalog API call');
     return Promise.resolve();
   }
+  if (!force && Date.now() - lastRefresh < 30_000 && !cachedData) return Promise.resolve();
   if (catalog.status === 'unavailable') publishCatalog(initialCatalog);
   lastRefresh = Date.now();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12_000);
   pendingRefresh = (async () => {
     try {
-      const headers = { apikey: catalogKey, 'Content-Type': 'application/json' };
+      const headers = { 'Content-Type': 'application/json' };
       const commit = (data: CatalogData, syncedAt?: string) => {
-        const next: CachedCatalog = { ...data, fetchedAt: Date.now(), syncedAt, savedDrawings: retainStartedDrawings(data) };
+        const next: CachedCatalog = { ...data, fetchedAt: Date.now(), syncedAt, version, savedDrawings: retainStartedDrawings(data) };
         const nextCatalog = toCatalog(next);
         saveCache(next);
         if (!cachedData?.syncedAt) removeLegacyCache();
@@ -369,7 +367,7 @@ export function refreshColorCatalog(force = false): Promise<void> {
       };
       // Old server without get_catalog_changes: download the whole catalog as before.
       const fetchFullCatalog = async () => {
-        const response = await fetch(`${catalogUrl}/rest/v1/rpc/get_color_catalog`, {
+        const response = await catalogFetch('/catalog/full', {
           method: 'POST',
           headers,
           body: '{}',
@@ -377,11 +375,11 @@ export function refreshColorCatalog(force = false): Promise<void> {
         });
         if (!response.ok) throw new Error('Catalog request failed');
         const text = await response.text();
-        console.log(`[Data] catalog: SUPABASE get_color_catalog (old full call) ${(text.length / 1024).toFixed(1)} KB unzipped`);
+        console.log(`[Data] catalog: NODE API get_color_catalog (old full call) ${(text.length / 1024).toFixed(1)} KB unzipped`);
         commit(JSON.parse(text) as CatalogData);
       };
       const fetchCatalog = async () => {
-        const response = await fetch(`${catalogUrl}/rest/v1/rpc/get_catalog_changes`, {
+        const response = await catalogFetch('/catalog/sync', {
           method: 'POST',
           headers,
           body: JSON.stringify({ p_since: cachedData?.syncedAt ?? null }),
@@ -396,10 +394,10 @@ export function refreshColorCatalog(force = false): Promise<void> {
         const changes = JSON.parse(text) as CatalogChanges;
         const changedCount = changes.categories.length + changes.daily_challenges.length + changes.removed_categories.length + changes.removed_daily.length;
         console.log(changes.full
-          ? `[Data] catalog: SUPABASE full download (first launch or reset) ${(text.length / 1024).toFixed(1)} KB unzipped, ${changes.categories.length} categories, ${changes.daily_challenges.length} daily challenges`
+          ? `[Data] catalog: NODE API full download (first launch or reset) ${(text.length / 1024).toFixed(1)} KB unzipped, ${changes.categories.length} categories, ${changes.daily_challenges.length} daily challenges`
           : changedCount || changes.changed_drawings?.length
-            ? `[Data] catalog: SUPABASE changes only ${(text.length / 1024).toFixed(1)} KB unzipped - ${changes.daily_challenges.length} daily, ${changes.categories.length} categories, ${changes.changed_drawings?.length ?? 0} changed drawings; rest from LOCAL`
-            : `[Data] catalog: SUPABASE version check ${text.length} bytes unzipped - nothing changed, using LOCAL copy`);
+            ? `[Data] catalog: NODE API changes only ${(text.length / 1024).toFixed(1)} KB unzipped - ${changes.daily_challenges.length} daily, ${changes.categories.length} categories, ${changes.changed_drawings?.length ?? 0} changed drawings; rest from LOCAL`
+            : `[Data] catalog: NODE API version check ${text.length} bytes unzipped - nothing changed, using LOCAL copy`);
         commit(mergeChanges(cachedData, changes), changes.server_time);
         if (changes.full || changes.changed_drawings === null) {
           invalidateCatalogDrawings(null);
@@ -409,10 +407,6 @@ export function refreshColorCatalog(force = false): Promise<void> {
       };
 
       await fetchCatalog();
-      warmDrawingCache();
-      if (await syncCatalogCompletions([...catalog.drawings, ...cachedDrawings()], controller.signal)) {
-        await fetchCatalog();
-      }
     } catch {
       if (catalog.status === 'loading') {
         publishCatalog({ ...initialCatalog, status: 'unavailable' });
@@ -438,7 +432,7 @@ export function reportCatalogCompletion(drawingId: string) {
   }
 
   // An in-flight refresh may already have taken its snapshot of queued completions.
-  void Promise.resolve(pendingRefresh).then(() => refreshColorCatalog(true));
+  void flushCatalogCompletions();
 }
 
 function subscribe(listener: () => void) {
@@ -451,17 +445,29 @@ function getSnapshot() {
   return catalog;
 }
 
-export function useColorCatalog({ refresh = true } = {}) {
-  const snapshot = useSyncExternalStore(subscribe, getSnapshot, () => initialCatalog);
+export function hasCachedCatalog() {
+  readCache();
+  return Boolean(cachedData);
+}
 
-  useEffect(() => {
-    if (!refresh) return;
-    void refreshColorCatalog();
-    const listener = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void refreshColorCatalog();
-    });
-    return () => listener.remove();
-  }, [refresh]);
+let completionRequest: Promise<void> | undefined;
+export function flushCatalogCompletions() {
+  if (completionRequest) return completionRequest;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
+  completionRequest = Promise.resolve().then(async () => {
+    warmDrawingCache();
+    if (await syncCatalogCompletions([...catalog.drawings, ...cachedDrawings()], controller.signal)) {
+      await checkDataVersion(true);
+      await refreshColorCatalog();
+    }
+  }).catch(() => { /* Keep pending completions for the next online session. */ }).finally(() => {
+    clearTimeout(timer);
+    completionRequest = undefined;
+  });
+  return completionRequest;
+}
 
-  return snapshot;
+export function useColorCatalog() {
+  return useSyncExternalStore(subscribe, getSnapshot, () => initialCatalog);
 }

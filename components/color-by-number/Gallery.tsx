@@ -2,7 +2,7 @@ import CategorySelectedBackground from '@/assets/images/svgicons/category-select
 import { InternetConnectionContext } from '@/hooks/use-network-connectivity';
 import { cachedDrawings, warmDrawingCache } from '@/lib/catalog-drawing';
 import { usePagedDrawings, type CatalogListItem } from '@/lib/catalog-pages';
-import { refreshColorCatalog, useColorCatalog } from '@/lib/color-catalog';
+import { useColorCatalog } from '@/lib/color-catalog';
 import { loadDailyStreak, localDateKey } from '@/lib/daily-streak';
 import { setDrawingPreview } from '@/lib/drawing-preview';
 import type { NumberArt } from '@/lib/number-art';
@@ -21,8 +21,9 @@ import AdBanner from './AdBanner';
 import EventCard from './EventCard';
 import FeaturedCarousel from './FeaturedCarousel';
 import { useColoringEvents } from '@/lib/coloring-events';
-import { fetchAdPlacement, useAdPlacement } from '@/lib/ad-placements';
-import { initializeAds, showHintReward } from '@/lib/ads';
+import { fetchDrawingAdMode, useDrawingAdMode } from '@/lib/ad-placements';
+import { initializeAds, showDrawingCardInterstitial, showHintReward } from '@/lib/ads';
+import type { DrawingAdPlacement } from '@/lib/drawing-ad-mode';
 import { trackClick, trackEvent } from '@/lib/rybbit';
 
 const CANVAS_TILE_GAP = 10;
@@ -51,11 +52,11 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
   const listScroll = useRef<ScrollView>(null);
   const rewardPending = useRef(false);
   const [rewardDrawingId, setRewardDrawingId] = useState<string | null>(null);
-  const newDrawingRewardEnabled = useAdPlacement('new_drawing_reward', !myArt);
-  const mysteryRewardEnabled = useAdPlacement('mystery_drawing_reward', !myArt);
+  const newDrawingAdMode = useDrawingAdMode('new_drawing_reward', !myArt);
+  const mysteryAdMode = useDrawingAdMode('mystery_drawing_reward', !myArt);
   const isConnected = useContext(InternetConnectionContext);
   const wasOffline = useRef(false);
-  const { status, categories, dailyChallenges, history } = useColorCatalog({ refresh: !myArt });
+  const { status, categories, dailyChallenges, history } = useColorCatalog();
   const [selectedFilter, setSelectedFilter] = useState<string | null>(null);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('in-progress');
   const [historyVisibleCount, setHistoryVisibleCount] = useState(HISTORY_PAGE_SIZE);
@@ -68,7 +69,6 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
     warmDrawingCache();
     setProgress(loadProgress());
     if (myArt) return;
-    void refreshColorCatalog();
 
     let midnight: ReturnType<typeof setTimeout>;
     function updateDay() {
@@ -80,7 +80,6 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
       tomorrow.setHours(24, 0, 0, 0);
       midnight = setTimeout(() => {
         updateDay();
-        void refreshColorCatalog();
       }, tomorrow.getTime() - now.getTime() + 100);
     }
     updateDay();
@@ -101,7 +100,6 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
   useEffect(() => {
     if (myArt || isConnected === null) return;
     if (isConnected && wasOffline.current) {
-      void refreshColorCatalog(true);
       void retryPage();
     }
     wasOffline.current = !isConnected;
@@ -111,9 +109,9 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
   const historyEmptyTitle = historyFilter === 'completed' ? 'No completed pictures yet' : 'No pictures in progress';
   const todayChallenge = dailyChallenges.find(({ challengeDate }) => challengeDate === today);
 
-  function openDrawing(art: NumberArt, rewardCompleted = false) {
+  function openDrawing(art: NumberArt, skipOpenAd = false) {
     setDrawingPreview(art);
-    router.push({ pathname: '/drawing', params: { artId: art.id, rewardCompleted: rewardCompleted ? '1' : '0' } });
+    router.push({ pathname: '/drawing', params: { artId: art.id, skipOpenAd: skipOpenAd ? '1' : '0' } });
   }
 
   function openGalleryDrawing(art: NumberArt, isNew: boolean) {
@@ -122,17 +120,23 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
       void unlockDrawing(art, 'mystery_drawing_reward');
       return;
     }
-    if (isNew) trackClick('new_drawing', { drawing_id: art.id, placement: 'new_drawing_reward', reward_enabled: newDrawingRewardEnabled });
-    if (!isNew || !newDrawingRewardEnabled) { openDrawing(art); return; }
+    if (!isNew) { openDrawing(art); return; }
+    trackClick('new_drawing', { drawing_id: art.id, placement: 'new_drawing_reward', reward_enabled: newDrawingAdMode === 'rewarded', ad_format: newDrawingAdMode });
     void unlockDrawing(art);
   }
 
-  async function unlockDrawing(art: NumberArt, placement = 'new_drawing_reward') {
+  async function unlockDrawing(art: NumberArt, placement: DrawingAdPlacement = 'new_drawing_reward') {
     if (rewardPending.current) return;
     rewardPending.current = true;
     setRewardDrawingId(art.id);
     try {
-      if (!await fetchAdPlacement(placement)) { openDrawing(art); return; }
+      const mode = await fetchDrawingAdMode(placement);
+      if (mode === 'none') { openDrawing(art, true); return; }
+      if (mode === 'interstitial') {
+        await showDrawingCardInterstitial(placement).catch(() => undefined);
+        openDrawing(art, true);
+        return;
+      }
       await initializeAds();
       trackEvent('reward_ad_requested', { drawing_id: art.id, placement });
       const result = await showHintReward(placement);
@@ -181,10 +185,13 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
   }
 
   async function handleRefresh() {
-    refreshEvents();
     setRefreshing(true);
     try {
-      await Promise.all([refreshColorCatalog(true), paged.refresh()]);
+      await Promise.all([refreshEvents(), paged.refresh()]);
+      setProgress(loadProgress());
+      const now = new Date();
+      setToday(localDateKey(now));
+      setStreak(loadDailyStreak(now));
     } finally {
       setRefreshing(false);
     }
@@ -321,12 +328,12 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
           const newLabel = isNew ? ', added today' : '';
           const isMystery = art.id.startsWith('mystery_') && 'mysteryDate' in art && !!art.mysteryDate;
           const mysteryHidden = isMystery && (thumbnail.regions.length === 0 || paintedCount < thumbnail.regions.length);
-          const showRewardBadge = isMystery ? mysteryRewardEnabled : isNew && newDrawingRewardEnabled;
+          const showAdBadge = isMystery ? mysteryAdMode !== 'none' : isNew && newDrawingAdMode !== 'none';
           const card = (
             <Pressable
               key={art.id}
               accessibilityRole="button"
-              accessibilityLabel={`${mysteryHidden ? 'Mystery drawing' : art.title}${newLabel}${progressLabel}${showRewardBadge ? ', watch ad to open' : ''}`}
+              accessibilityLabel={`${mysteryHidden ? 'Mystery drawing' : art.title}${newLabel}${progressLabel}${showAdBadge ? ', watch ad to open' : ''}`}
               disabled={rewardDrawingId !== null}
               accessibilityState={{ disabled: rewardDrawingId !== null, busy: rewardDrawingId === art.id }}
               onPress={() => openGalleryDrawing(paintedCount ? thumbnail : art, isNew)}
@@ -350,7 +357,7 @@ export default function Gallery({myArt=false}: {myArt?:boolean}) {
                   />
                 </View>
               )}
-              {(showRewardBadge || rewardDrawingId === art.id) && (
+              {(showAdBadge || rewardDrawingId === art.id) && (
                 <View pointerEvents="none" style={canvasTile.playBadge}>
                   {rewardDrawingId === art.id ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Ionicons name="play" size={18} color="#FFFFFF" accessible={false} />}
                 </View>

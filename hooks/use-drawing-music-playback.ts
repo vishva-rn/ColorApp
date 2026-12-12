@@ -16,7 +16,9 @@ export function useDrawingMusicPlayback(track: AudioSource, playing: boolean) {
       if (!active || AppState.currentState !== 'active') return;
       player = createAudioPlayer(track);
       player.loop = true;
-      player.volume = 0.3;
+      player.volume = 0.6;
+      player.shouldCorrectPitch = true;
+      player.setPlaybackRate(0.9);
       player.play();
     }).catch(() => {});
 

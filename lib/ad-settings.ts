@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { catalogKey, catalogUrl } from './catalog-config';
+import { catalogPath } from './catalog-config';
+import { fetchCached, readCached } from './data-cache';
 
 export type AdUnits = {
   banner: string;
@@ -12,13 +13,6 @@ export type AdUnits = {
 
 type AdSettings = { provider: 'google' | 'applovin'; units: AdUnits };
 type Platform = 'ios' | 'android';
-
-const fields = [
-  'google_ads_enabled', 'google_banner_id', 'google_interstitial_id',
-  'google_rewarded_id', 'google_app_open_id', 'applovin_banner_id',
-  'applovin_interstitial_id', 'applovin_rewarded_id',
-  'google_rewarded_interstitial_id', 'google_native_id',
-];
 
 function parseSettings(row: unknown): AdSettings | null {
   if (!row || typeof row !== 'object') return null;
@@ -45,26 +39,22 @@ function parseSettings(row: unknown): AdSettings | null {
 
 export async function fetchAdSettings(platform: Platform): Promise<AdSettings | null> {
   const storageKey = `ads:settings:v1:${platform}`;
-  const query = new URLSearchParams({ platform: `eq.${platform}`, select: fields.join(',') });
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4_000);
+  const path = catalogPath('/ads/settings', { platform });
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const response = await fetch(`${catalogUrl}/rest/v1/ad_settings?${query}`, {
-      headers: { apikey: catalogKey },
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error(`Ad settings request failed (${response.status})`);
-    const [row] = await response.json();
+    const rows = await Promise.race([
+      fetchCached<unknown>('ads', path),
+      new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), 4_000); }),
+    ]) ?? readCached<unknown>('ads', path);
+    const row = Array.isArray(rows) ? rows[0] : undefined;
     const settings = parseSettings(row);
     if (!settings) throw new Error('Invalid ad settings');
     void AsyncStorage.setItem(storageKey, JSON.stringify(row)).catch(() => {});
-    console.log(`[Data] ad settings ${platform}: SUPABASE`);
     return settings;
   } catch (error) {
     console.warn('[Ads] Could not fetch ad settings', error);
     try {
       const cached = await AsyncStorage.getItem(storageKey);
-      console.log(`[Data] ad settings ${platform}: ${cached ? 'LOCAL (saved copy, Supabase unreachable)' : 'none available'}`);
       return cached ? parseSettings(JSON.parse(cached)) : null;
     } catch {
       return null;

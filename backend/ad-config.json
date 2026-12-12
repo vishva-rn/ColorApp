@@ -1,0 +1,104 @@
+{
+  "placements": [
+    {
+      "enabled": true,
+      "placement": "drawing_complete_interstitial",
+      "platform": "android"
+    },
+    {
+      "enabled": true,
+      "placement": "drawing_save_interstitial",
+      "platform": "android"
+    },
+    {
+      "enabled": true,
+      "interstitial": false,
+      "placement": "event_drawing_reward",
+      "platform": "android",
+      "rewarded": true
+    },
+    {
+      "enabled": true,
+      "interstitial": false,
+      "placement": "mystery_drawing_reward",
+      "platform": "android",
+      "rewarded": true
+    },
+    {
+      "enabled": true,
+      "interstitial": false,
+      "placement": "new_drawing_reward",
+      "platform": "android",
+      "rewarded": true
+    },
+    {
+      "enabled": true,
+      "placement": "onboarding_category_banner",
+      "platform": "android"
+    },
+    {
+      "enabled": true,
+      "placement": "drawing_complete_interstitial",
+      "platform": "ios"
+    },
+    {
+      "enabled": true,
+      "placement": "drawing_save_interstitial",
+      "platform": "ios"
+    },
+    {
+      "enabled": true,
+      "interstitial": false,
+      "placement": "event_drawing_reward",
+      "platform": "ios",
+      "rewarded": true
+    },
+    {
+      "enabled": true,
+      "interstitial": false,
+      "placement": "mystery_drawing_reward",
+      "platform": "ios",
+      "rewarded": true
+    },
+    {
+      "enabled": true,
+      "interstitial": false,
+      "placement": "new_drawing_reward",
+      "platform": "ios",
+      "rewarded": true
+    },
+    {
+      "enabled": true,
+      "placement": "onboarding_category_banner",
+      "platform": "ios"
+    }
+  ],
+  "settings": [
+    {
+      "applovin_banner_id": "7f197e7357403506",
+      "applovin_interstitial_id": "24a0e175a2a2cbae",
+      "applovin_rewarded_id": "17d77e1933c68a2d",
+      "google_ads_enabled": true,
+      "google_app_open_id": "ca-app-pub-1399459842581447/8138568094",
+      "google_banner_id": "ca-app-pub-1399459842581447/8612502979",
+      "google_interstitial_id": "ca-app-pub-1399459842581447/7603060676",
+      "google_native_id": "ca-app-pub-1399459842581447/6526103522",
+      "google_rewarded_id": "ca-app-pub-1399459842581447/8265405656",
+      "google_rewarded_interstitial_id": "ca-app-pub-1399459842581447/1432016955",
+      "platform": "android"
+    },
+    {
+      "applovin_banner_id": "7f52018f5956848b",
+      "applovin_interstitial_id": "891fd5119517c2ff",
+      "applovin_rewarded_id": "366f953240c1a0d1",
+      "google_ads_enabled": true,
+      "google_app_open_id": "ca-app-pub-1399459842581447/6079824509",
+      "google_banner_id": "ca-app-pub-1399459842581447/8897559531",
+      "google_interstitial_id": "ca-app-pub-1399459842581447/1154800883",
+      "google_native_id": null,
+      "google_rewarded_id": "ca-app-pub-1399459842581447/2332151180",
+      "google_rewarded_interstitial_id": null,
+      "platform": "ios"
+    }
+  ]
+}

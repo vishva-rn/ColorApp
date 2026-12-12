@@ -31,6 +31,10 @@ ColorApp uses the shared AppLovin MAX account SDK key by default. Set `EXPO_PUBL
 
 Rebuild the native app after installing the SDK. Run `pod install` in `ios` before the iOS build. The Canvas banner, drawing interstitials, and rewarded hints use their platform-specific MAX ad unit IDs.
 
+## ColorApp API
+
+The app's Supabase-backed catalog, events, stories, and ads use the Node.js API. See [backend setup](backend/README.md) to start it, then set `EXPO_PUBLIC_COLORAPP_API_URL` in the app environment (see `.env.example`) before starting Expo or building a release. Supabase configuration is server-only. Local coloring progress and device preferences stay on the device.
+
 ## Manage the coloring catalog
 
 Use the Supabase Table Editor in the **ColorByNumber** project to manage Canvas and onboarding content.

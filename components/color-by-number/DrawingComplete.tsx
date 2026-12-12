@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 
 import type { NumberArt } from '@/lib/number-art';
+import { offerCompletionReview } from '@/lib/completion-review';
 import { trackEvent } from '@/lib/rybbit';
 import { fetchAdPlacement } from '@/lib/ad-placements';
 import { maybeShowInterstitial } from '@/lib/ads';
@@ -34,13 +35,14 @@ function inviteMessage() {
   return ['Ready to relax? Come color with me in PixelColor! 🎨', ...links].join('\n');
 }
 
-export default function DrawingComplete({ art, filled, earnedStreak, onBack, onRetryProgress, onShown, onContinue, continueLabel }: {
+export default function DrawingComplete({ art, filled, earnedStreak, onBack, onRetryProgress, onShown, canOfferReview, onContinue, continueLabel }: {
   art: NumberArt;
   filled: string[];
   earnedStreak?: number;
   onBack: () => void;
   onRetryProgress?: () => void;
-  onShown?: () => void;
+  onShown?: () => Promise<void>;
+  canOfferReview?: () => boolean;
   onContinue?: () => void;
   continueLabel?: string;
 }) {
@@ -56,8 +58,22 @@ export default function DrawingComplete({ art, filled, earnedStreak, onBack, onR
   const ready = laidOut && (!art.outline || settledOutline === art.outline.uri);
   // Completion interstitial: starts as soon as this screen is on screen.
   useEffect(() => {
-    const timer = setTimeout(() => onShown?.(), 600);
-    return () => clearTimeout(timer);
+    let active = true;
+    let reviewTimer: ReturnType<typeof setTimeout> | undefined;
+    const timer = setTimeout(() => {
+      void Promise.resolve(onShown?.()).catch(() => undefined).then(() => {
+        if (!active || !canOfferReview) return;
+        // Give the native ad dismissal a moment to finish before prompting.
+        reviewTimer = setTimeout(() => {
+          void offerCompletionReview(() => active && !actionInFlight.current && canOfferReview());
+        }, 350);
+      });
+    }, 600);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      clearTimeout(reviewTimer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const filename = `pixelcolor-${art.id.replace(/[^a-zA-Z0-9_-]/g, '-')}.png`;
