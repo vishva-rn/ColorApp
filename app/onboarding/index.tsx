@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
 
 import CategorySlide from '@/components/onboarding/CategorySlide';
+import PracticeDrawingSlide from '@/components/onboarding/PracticeDrawingSlide';
 import ReadySlide from '@/components/onboarding/ReadySlide';
 import WelcomeSlide from '@/components/onboarding/WelcomeSlide';
 import { markOnboardingCompleted } from '@/lib/onboarding-prefs';
@@ -11,7 +12,7 @@ import { trackEvent } from '@/lib/rybbit';
 
 export default function Onboarding() {
   const router = useRouter();
-  const [step, setStep] = useState<'welcome' | 'category' | 'quote'>('welcome');
+  const [step, setStep] = useState<'welcome' | 'practice' | 'category' | 'quote'>('welcome');
   const selectedCategory = useRef<string | undefined>(undefined);
   const finishing = useRef(false);
   const openHome = useCallback(() => router.replace('/(tabs)'), [router]);
@@ -40,7 +41,9 @@ export default function Onboarding() {
     <View className="flex-1 bg-screen">
       <StatusBar style="dark" />
       {step === 'welcome' ? (
-        <WelcomeSlide onNext={() => setStep('category')} onSkip={finish} />
+        <WelcomeSlide onNext={() => setStep('practice')} />
+      ) : step === 'practice' ? (
+        <PracticeDrawingSlide onContinue={() => setStep('category')} />
       ) : (
         <CategorySlide
           onNext={finish}

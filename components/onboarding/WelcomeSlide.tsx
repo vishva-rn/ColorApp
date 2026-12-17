@@ -15,21 +15,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 interface Props {
   onNext: () => void;
-  onSkip: () => void;
 }
 
-export default function WelcomeSlide({ onNext, onSkip }: Props) {
+export default function WelcomeSlide({ onNext }: Props) {
   return (
     <SafeAreaView className="flex-1 bg-screen">
-      <TouchableOpacity
-        accessibilityRole="button"
-        className="self-end mr-6 mt-2 px-2 py-2"
-        onPress={onSkip}
-      >
-        <Text className="text-[#666666] font-poppins text-[15px]">Skip</Text>
-      </TouchableOpacity>
       {/* Header - Welcome message */}
-      <View className="items-center pt-10">
+      <View className="items-center pt-20">
         <Text className="text-[14px] text-gray-400 font-poppins">
           Welcome to PixelColor
         </Text>

@@ -11,6 +11,7 @@ import Animated, { FadeIn, FadeInUp, useReducedMotion } from 'react-native-reani
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 
+import CompletionRatingDialog from '@/components/dialog/completion-rating-dialog';
 import type { NumberArt } from '@/lib/number-art';
 import { offerCompletionReview } from '@/lib/completion-review';
 import { trackEvent } from '@/lib/rybbit';
@@ -53,6 +54,7 @@ export default function DrawingComplete({ art, filled, earnedStreak, onBack, onR
   const actionInFlight = useRef(false);
   const [busy, setBusy] = useState<Action>();
   const [status, setStatus] = useState('');
+  const [showRating, setShowRating] = useState(false);
   const [laidOut, setLaidOut] = useState(false);
   const [settledOutline, setSettledOutline] = useState<string>();
   const ready = laidOut && (!art.outline || settledOutline === art.outline.uri);
@@ -65,7 +67,10 @@ export default function DrawingComplete({ art, filled, earnedStreak, onBack, onR
         if (!active || !canOfferReview) return;
         // Give the native ad dismissal a moment to finish before prompting.
         reviewTimer = setTimeout(() => {
-          void offerCompletionReview(() => active && !actionInFlight.current && canOfferReview());
+          void offerCompletionReview(
+            () => active && !actionInFlight.current && canOfferReview(),
+            () => setShowRating(true),
+          );
         }, 350);
       });
     }, 600);
@@ -221,6 +226,7 @@ export default function DrawingComplete({ art, filled, earnedStreak, onBack, onR
           })}
         </View>
       </View>
+      {showRating && <CompletionRatingDialog onDismiss={() => setShowRating(false)} />}
     </SafeAreaView>
   );
 }
