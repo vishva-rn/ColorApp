@@ -92,6 +92,10 @@ const cache = createResourceCache({
       }
     } catch { /* Memory still serves this process. */ }
   },
+  onResult(result, path, error) {
+    if (result === 'cached') console.log(`[Data] ${path}: CACHED - no server call`);
+    else console.log(`[Data] ${path}: SERVER call failed, using CACHED copy`, error instanceof Error ? error.message : '');
+  },
   async load(path, previous) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12_000);
@@ -106,10 +110,10 @@ const cache = createResourceCache({
       const data: unknown = await response.json();
       if (isCanvas) {
         const merged = mergeCatalogPage(previous, data);
-        console.log(`[Data] ${path}: NODE API HTTP ${response.status} (${(data as { rows: unknown[] }).rows.length} drawing rows downloaded)`);
+        console.log(`[Data] ${path}: SERVER call HTTP ${response.status} (${(data as { rows: unknown[] }).rows.length} drawing rows downloaded)`);
         return merged;
       }
-      console.log(`[Data] ${path}: NODE API HTTP ${response.status}`);
+      console.log(`[Data] ${path}: SERVER call HTTP ${response.status}`);
       return data;
     } finally { clearTimeout(timer); }
   },

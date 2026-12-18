@@ -20,7 +20,7 @@ npm test
 
 ## Static ad configuration
 
-`ad-config.json` is the runtime source for both ad endpoints. It was initialized from the app-facing fields in Supabase `ad_settings` and `ad_placements`. Node loads the snapshot once per process; neither ad endpoint queries Supabase. The tables are kept as-is, but editing them does not update the API. Edit or regenerate the snapshot and restart or redeploy Node to change the served values. `/sync/version` uses a hash of the snapshot for `ads`; the other scopes still use Supabase.
+`ad-config.json` is the runtime source for both ad endpoints. It was initialized from the app-facing fields in Supabase `ad_settings` and `ad_placements`. Node re-reads the snapshot whenever the file changes (no restart needed); neither ad endpoint queries Supabase. The tables are kept as-is, but editing them does not update the API. Edit or regenerate the snapshot to change the served values. `/sync/version` uses a hash of the snapshot for `ads`; the other scopes still use Supabase.
 
 For `event_drawing_reward`, `mystery_drawing_reward`, and `new_drawing_reward`, configure `rewarded` and `interstitial` per platform. `enabled: false` overrides both. If both formats are true, rewarded wins. If neither is true, the app opens the drawing without an ad and hides the play badge. The keys retain their original names for compatibility.
 

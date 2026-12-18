@@ -29,7 +29,8 @@
       "interstitial": false,
       "placement": "new_drawing_reward",
       "platform": "android",
-      "rewarded": true
+      "rewarded": true,
+      "maxPerDay": 2
     },
     {
       "enabled": true,
@@ -65,7 +66,8 @@
       "interstitial": false,
       "placement": "new_drawing_reward",
       "platform": "ios",
-      "rewarded": true
+      "rewarded": true,
+      "maxPerDay": 2
     },
     {
       "enabled": true,

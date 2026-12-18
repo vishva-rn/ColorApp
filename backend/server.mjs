@@ -144,7 +144,7 @@ export function createApp({ supabaseUrl, publishableKey, upstreamTimeoutMs = 10_
               Object.hasOwn(data, scope) && typeof data[scope] === 'string' && data[scope].trim().length > 0)) {
           throw failure();
         }
-        return send(res, 200, { ...data, ads: staticAdsVersion });
+        return send(res, 200, { ...data, ads: staticAdsVersion() });
       }
       if (isPage) return send(res, 200, await catalogPage(params, rest));
       const [table, query] = read(params);

@@ -5,6 +5,8 @@ type Options = {
   write: (key: string, value: Entry) => void;
   version: (scope: DataScope) => string | undefined;
   load: (path: string, previous: unknown) => Promise<unknown>;
+  // Optional diagnostics: how a request was answered.
+  onResult?: (result: 'cached' | 'fallback', path: string, error?: unknown) => void;
 };
 
 export function createResourceCache(options: Options) {
@@ -17,7 +19,10 @@ export function createResourceCache(options: Options) {
     const key = keyFor(scope, path);
     const cached = options.read(key);
     const version = options.version(scope);
-    if (cached && (version === undefined || cached.version === version)) return cached.data as T;
+    if (cached && (version === undefined || cached.version === version)) {
+      options.onResult?.('cached', path);
+      return cached.data as T;
+    }
     const pendingKey = JSON.stringify([key, version]);
     const current = pending.get(pendingKey);
     if (current) return current as Promise<T>;
@@ -28,7 +33,10 @@ export function createResourceCache(options: Options) {
         return data;
       } catch (error) {
         const fallback = options.read(key) ?? cached;
-        if (fallback) return fallback.data;
+        if (fallback) {
+          options.onResult?.('fallback', path, error);
+          return fallback.data;
+        }
         throw error;
       } finally {
         pending.delete(pendingKey);

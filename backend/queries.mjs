@@ -1,12 +1,39 @@
 import { createHash } from 'node:crypto';
-import adConfig from './ad-config.json' with { type: 'json' };
+import { readFileSync, statSync } from 'node:fs';
 
 const sort = 'sort_order.asc,id.asc';
 const event = 'id,title,description,banner_url,button_text';
 const story = 'id,title,description,banner_url,banner_url_server';
 const drawing = 'id,title,preview_url,outline_url,preview_url_server,outline_url_server,size,line_width,palette,regions';
 const page = 'id,title,category_id,outline_path,outline_url_server,size,line_width,added_at,mystery_date';
-export const staticAdsVersion = 'static:' + createHash('sha256').update(JSON.stringify(adConfig)).digest('hex').slice(0, 24);
+const adConfigFile = new URL('./ad-config.json', import.meta.url);
+let loadedAdConfig;
+let loadedAdSignature;
+
+// Re-reads ad-config.json when the file changes, so edits apply without restarting Node.
+// A half-written or invalid file keeps the last good config instead of breaking the API.
+function currentAdConfig() {
+  try {
+    const stat = statSync(adConfigFile);
+    const signature = `${stat.mtimeMs}:${stat.size}`;
+    if (signature !== loadedAdSignature) {
+      const config = JSON.parse(readFileSync(adConfigFile, 'utf8'));
+      if (!Array.isArray(config.settings) || !Array.isArray(config.placements)) throw new Error('invalid ad config');
+      loadedAdConfig = {
+        config,
+        version: 'static:' + createHash('sha256').update(JSON.stringify(config)).digest('hex').slice(0, 24),
+      };
+      loadedAdSignature = signature;
+      console.log(`[ads] ad-config.json loaded, version ${loadedAdConfig.version}`);
+    }
+  } catch (error) {
+    if (!loadedAdConfig) throw error;
+    console.error('[ads] ad-config.json unreadable; keeping last good config');
+  }
+  return loadedAdConfig;
+}
+currentAdConfig();
+export const staticAdsVersion = () => currentAdConfig().version;
 
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -63,13 +90,13 @@ export const staticAdReads = new Map([
   ['/ads/settings', p => {
     only(p, 'platform');
     const target = platform(p);
-    return adConfig.settings.filter(row => row.platform === target).map(({ platform: _, ...settings }) => settings);
+    return currentAdConfig().config.settings.filter(row => row.platform === target).map(({ platform: _, ...settings }) => settings);
   }],
   ['/ads/placement', p => {
     only(p, 'platform', 'placement');
     const target = platform(p);
     const placement = id(p, 'placement');
-    const row = adConfig.placements.find(row => row.platform === target && row.placement === placement);
+    const row = currentAdConfig().config.placements.find(row => row.platform === target && row.placement === placement);
     if (!row) return [];
     const { enabled, rewarded, interstitial } = row;
     return typeof rewarded === 'boolean' || typeof interstitial === 'boolean'

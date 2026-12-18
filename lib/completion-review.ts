@@ -16,18 +16,17 @@ export async function offerCompletionReview(isCurrent: () => boolean, showAndroi
   if ((Platform.OS !== 'ios' && Platform.OS !== 'android') || presenting || !canPresent()) return;
   presenting = true;
   try {
-    if (!await prompt.shouldShow() || !canPresent()) return;
-    if (Platform.OS === 'android') {
-      if (Constants.expoConfig?.android?.package) showAndroidDialog();
+    if (Platform.OS === 'ios') {
+      // Apple doesn't report whether the user submitted a review and limits how often the
+      // native sheet appears, so request it after every completion and let iOS decide.
+      if (!await StoreReview.isAvailableAsync() || !canPresent()) return;
+      await StoreReview.requestReview();
       return;
     }
 
-    // Apple chooses whether to show the native sheet and doesn't report the outcome.
-    await prompt.submit(async () => {
-      if (!await StoreReview.isAvailableAsync() || !canPresent()) return false;
-      await StoreReview.requestReview();
-      return true;
-    });
+    // Android: the dialog repeats after each completion until the user taps Rate.
+    if (!await prompt.shouldShow() || !canPresent()) return;
+    if (Constants.expoConfig?.android?.package) showAndroidDialog();
   } catch (error) {
     console.warn('[Rating] Completion review unavailable', error);
   } finally {
