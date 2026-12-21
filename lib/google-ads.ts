@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState, TurboModuleRegistry } from 'react-native';
 import type { AdEventType, AppOpenAd, InterstitialAd, RewardedAd } from 'react-native-google-mobile-ads';
 import type { AdUnits } from './ad-settings';
+import { beginAdLoader } from './ad-loader';
 import { trackEvent } from './rybbit';
 
 type GoogleSdk = typeof import('react-native-google-mobile-ads');
@@ -38,7 +39,7 @@ export async function initializeGoogleAds(units?: AdUnits) {
     throw new Error('Google Ads native module is missing. Rebuild the native app; Expo Go does not include it.');
   }
   const sdk = await import('react-native-google-mobile-ads');
-  const { AdsConsent, InterstitialAd, RewardedAd, AppOpenAd, TestIds, AdEventType } = sdk;
+  const { AdsConsent, InterstitialAd, RewardedAd, AppOpenAd, TestIds } = sdk;
   const adUnits = __DEV__ ? {
     banner: TestIds.BANNER, interstitial: TestIds.INTERSTITIAL,
     rewarded: TestIds.REWARDED, appOpen: TestIds.APP_OPEN,
@@ -60,83 +61,118 @@ export async function initializeGoogleAds(units?: AdUnits) {
     ? AppOpenAd.createForAdRequest(adUnits.appOpen, googleRequestOptions)
     : undefined;
 
-  const fullscreenAds = [
-    ['interstitial', interstitial], ['rewarded', rewarded], ['app-open', appOpen],
-  ] as const;
-  for (const [format, fullscreenAd] of fullscreenAds) {
-    if (!fullscreenAd) continue;
-    const ad: FullscreenAd = fullscreenAd;
-    if (format === 'rewarded') {
-      rewarded.addAdEventListener(sdk.RewardedAdEventType.LOADED, () => console.info('[Google Ads] Rewarded preloaded'));
-    } else {
-      (fullscreenAd as InterstitialAd | AppOpenAd).addAdEventListener(AdEventType.LOADED, () => console.info(`[Google Ads] ${format} preloaded`));
-    }
-    ad.addAdEventListener(AdEventType.ERROR, (error) => {
-      console.warn(`[Google Ads] ${format} preload failed`, error);
-      setTimeout(() => ad.load(), 30_000);
-    });
-    ad.addAdEventListener(AdEventType.CLOSED, () => ad.load());
-    ad.load();
-    console.info(`[Google Ads] ${format} startup preload requested`);
-  }
+  // No startup preload: each fullscreen ad is requested on demand, right before it is shown (showOnDemand).
   ready = { sdk, bannerId: adUnits.banner, interstitial, rewarded, appOpen };
   if (__DEV__) console.info('[Google Ads] Initialized with Google test ad units');
   listeners.forEach((listener) => listener());
 }
 
-export async function waitForGoogleAppOpen() {
-  const deadline = Date.now() + 4_000;
-  while (ready?.appOpen && !ready.appOpen.loaded && Date.now() < deadline) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 100));
-  }
+type AdKind = 'interstitial' | 'rewarded' | 'appOpen';
+type Loadable = {
+  loaded: boolean;
+  load(): void;
+  addAdEventListener(type: string, listener: () => void): () => void;
+};
+
+/** Requests the ad now and waits (bounded) until it has loaded or failed. Resolves to whether it can be shown. */
+async function loadOnDemand(ad: FullscreenAd, kind: AdKind, waitMs: number): Promise<boolean> {
+  if (!ready) return false;
+  if (ad.loaded) return true;
+  const { sdk } = ready;
+  const target = ad as unknown as Loadable;
+  const loadedEvent = kind === 'rewarded' ? sdk.RewardedAdEventType.LOADED : sdk.AdEventType.LOADED;
+  const started = Date.now();
+  console.info(`[Google Ads] ${kind} loading on demand`);
+  await new Promise<void>((resolve) => {
+    const unsubscribe: (() => void)[] = [];
+    const timer = setTimeout(done, waitMs);
+    function done() {
+      clearTimeout(timer);
+      unsubscribe.forEach((remove) => remove());
+      resolve();
+    }
+    unsubscribe.push(
+      target.addAdEventListener(loadedEvent, done),
+      target.addAdEventListener(sdk.AdEventType.ERROR, done),
+    );
+    target.load(); // no-op when a load is already in flight
+  });
+  console.info(`[Google Ads] ${kind} on-demand load finished after ${Date.now() - started}ms, loaded=${ad.loaded}`);
+  return ad.loaded;
 }
 
-async function showGoogleAd(ad?: FullscreenAd, onOpened?: () => void, placement?: string): Promise<'earned' | 'dismissed' | 'unavailable'> {
-  if (!ready || !ad?.loaded || busy || AppState.currentState !== 'active') return 'unavailable';
+/** Shows an already-loaded ad and resolves when it closes (or fails to open). */
+async function presentGoogleAd(ad: FullscreenAd, onOpened?: () => void, placement?: string): Promise<'earned' | 'dismissed' | 'unavailable'> {
+  if (!ready || !ad.loaded || AppState.currentState !== 'active') return 'unavailable';
   const { sdk, rewarded } = ready;
-  busy = true;
-  try {
-    return await new Promise((resolve) => {
-      let earned = false;
-      const unsubscribe = [
-        ad.addAdEventListener(sdk.AdEventType.IMPRESSION, () => {
-          trackEvent('ad_impression', {
-            provider: 'google',
-            format: ad === rewarded ? 'rewarded' : ad === ready?.appOpen ? 'app_open' : 'interstitial',
-            placement: placement ?? 'unknown',
-            test_ad: __DEV__,
-          });
-        }),
-        ad.addAdEventListener(sdk.AdEventType.OPENED, () => {
-          clearTimeout(timer);
-          onOpened?.();
-        }),
-        ad.addAdEventListener(sdk.AdEventType.CLOSED, () => finish(earned ? 'earned' : 'dismissed')),
-        ad.addAdEventListener(sdk.AdEventType.ERROR, () => finish('unavailable')),
-      ];
-      if (ad === rewarded) {
-        unsubscribe.push(rewarded.addAdEventListener(sdk.RewardedAdEventType.EARNED_REWARD, () => {
-          earned = true;
-          trackEvent('ad_reward_granted', { provider: 'google', format: 'rewarded', placement: placement ?? 'unknown' });
-        }));
-      }
-      const timer = setTimeout(() => finish('unavailable'), 4_000);
-      function finish(result: 'earned' | 'dismissed' | 'unavailable') {
+  return new Promise((resolve) => {
+    let earned = false;
+    const unsubscribe = [
+      ad.addAdEventListener(sdk.AdEventType.IMPRESSION, () => {
+        trackEvent('ad_impression', {
+          provider: 'google',
+          format: ad === rewarded ? 'rewarded' : ad === ready?.appOpen ? 'app_open' : 'interstitial',
+          placement: placement ?? 'unknown',
+          test_ad: __DEV__,
+        });
+      }),
+      ad.addAdEventListener(sdk.AdEventType.OPENED, () => {
         clearTimeout(timer);
-        unsubscribe.forEach((remove) => remove());
-        resolve(result);
-      }
-      try {
-        void ad.show().catch(() => finish('unavailable'));
-      } catch {
-        finish('unavailable');
-      }
-    });
+        onOpened?.();
+      }),
+      ad.addAdEventListener(sdk.AdEventType.CLOSED, () => finish(earned ? 'earned' : 'dismissed')),
+      ad.addAdEventListener(sdk.AdEventType.ERROR, () => finish('unavailable')),
+    ];
+    if (ad === rewarded) {
+      unsubscribe.push(rewarded.addAdEventListener(sdk.RewardedAdEventType.EARNED_REWARD, () => {
+        earned = true;
+        trackEvent('ad_reward_granted', { provider: 'google', format: 'rewarded', placement: placement ?? 'unknown' });
+      }));
+    }
+    const timer = setTimeout(() => finish('unavailable'), 4_000);
+    function finish(result: 'earned' | 'dismissed' | 'unavailable') {
+      clearTimeout(timer);
+      unsubscribe.forEach((remove) => remove());
+      resolve(result);
+    }
+    try {
+      void ad.show().catch(() => finish('unavailable'));
+    } catch {
+      finish('unavailable');
+    }
+  });
+}
+
+/**
+ * Load-when-needed: request the ad now, show a loader while it loads, then show it.
+ * Nothing is loaded at startup or after an ad closes, so no ad is requested unless it is about to be shown.
+ */
+async function showOnDemand(kind: AdKind, { placement, waitMs, loader, onOpened }: {
+  placement: string; waitMs: number; loader: boolean; onOpened?: () => void;
+}): Promise<'earned' | 'dismissed' | 'unavailable'> {
+  if (!ready || busy || AppState.currentState !== 'active') return 'unavailable';
+  const ad: FullscreenAd | undefined = kind === 'rewarded' ? ready.rewarded : kind === 'appOpen' ? ready.appOpen : ready.interstitial;
+  if (!ad) return 'unavailable';
+  busy = true;
+  const endLoader = loader ? beginAdLoader() : undefined;
+  try {
+    const loaded = await loadOnDemand(ad, kind, waitMs);
+    endLoader?.(); // hide our loader before the ad itself appears
+    if (!loaded || AppState.currentState !== 'active') return 'unavailable';
+    return await presentGoogleAd(ad, onOpened, placement);
   } finally {
+    endLoader?.();
     busy = false;
   }
 }
 
-export const showGoogleInterstitial = (onOpened: () => void, placement: string) => showGoogleAd(ready?.interstitial, onOpened, placement);
-export const showGoogleReward = (placement = 'extra_hint') => showGoogleAd(ready?.rewarded, undefined, placement);
-export const showGoogleAppOpen = () => showGoogleAd(ready?.appOpen, undefined, 'startup');
+const INTERSTITIAL_WAIT_MS = 6_000;
+const REWARD_WAIT_MS = 10_000;
+const APP_OPEN_WAIT_MS = 4_000;
+
+export const showGoogleInterstitial = (onOpened: () => void, placement: string, loader = true) =>
+  showOnDemand('interstitial', { placement, waitMs: INTERSTITIAL_WAIT_MS, loader, onOpened });
+export const showGoogleReward = (placement = 'extra_hint') =>
+  showOnDemand('rewarded', { placement, waitMs: REWARD_WAIT_MS, loader: true });
+export const showGoogleAppOpen = () =>
+  showOnDemand('appOpen', { placement: 'startup', waitMs: APP_OPEN_WAIT_MS, loader: true });

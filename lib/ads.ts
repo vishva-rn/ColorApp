@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import type { DrawingAdPlacement } from './drawing-ad-mode';
 import { fetchAdPlacement } from './ad-placements';
 import { fetchAdSettings } from './ad-settings';
-import { initializeGoogleAds, showGoogleAppOpen, showGoogleInterstitial, showGoogleReward, waitForGoogleAppOpen } from './google-ads';
+import { initializeGoogleAds, showGoogleAppOpen, showGoogleInterstitial, showGoogleReward } from './google-ads';
 import * as max from './max-ads';
 
 let provider: 'google' | 'applovin' | undefined;
@@ -28,7 +28,7 @@ export function initializeAds() {
       return;
     }
     provider = settings.provider;
-    console.info('[Ads] Settings fetched; starting ad preloads', { provider });
+    console.info('[Ads] Settings fetched; ads will load on demand (no preload)', { provider });
     if (provider === 'google') await initializeGoogleAds(settings.units);
     else await max.initializeMaxAds(settings.units);
   })().catch((error: unknown) => {
@@ -48,7 +48,7 @@ async function showInterstitialNow(placement: InterstitialPlacement): Promise<bo
   const result = await showGoogleInterstitial(() => {
     drawingOpens = 0;
     lastInterstitial = Date.now();
-  }, placement);
+  }, placement, placement !== 'drawing_open'); // the drawing screen already shows its own loading view
   return result !== 'unavailable';
 }
 
@@ -93,13 +93,10 @@ export function showHintReward(placement = 'extra_hint') {
 export async function maybeShowStartupAd() {
   if (startupAdAttempted) return;
   startupAdAttempted = true;
-  // Startup navigation can finish before settings/SDK initialization does.
-  // Keep the splash bounded while giving the preloaded app-open ad a chance.
+  // No ad is preloaded: wait (bounded) for the SDK to initialise, then the app-open ad loads on demand
+  // (its own 4 s limit) behind the "Loading ad..." loader.
   await Promise.race([
-    (async () => {
-      await initializeAds();
-      if (provider === 'google') await waitForGoogleAppOpen();
-    })(),
+    Promise.resolve(initializeAds()),
     new Promise<void>((resolve) => setTimeout(resolve, 4_000)),
   ]);
   if (provider === 'google') await showGoogleAppOpen();

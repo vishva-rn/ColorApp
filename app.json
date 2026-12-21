@@ -20,6 +20,8 @@
       "infoPlist": {
         "GADApplicationIdentifier": "ca-app-pub-1399459842581447~8733908002",
         "GADDelayAppMeasurementInit": true,
+        "NSAdvertisingAttributionReportEndpoint": "https://linkrunner-skan.com",
+        "AttributionCopyEndpoint": "https://linkrunner-skan.com",
         "NSAppTransportSecurity": {
           "NSExceptionDomains": {
             "3.145.90.196": {

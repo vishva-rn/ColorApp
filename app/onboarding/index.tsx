@@ -8,6 +8,7 @@ import PracticeDrawingSlide from '@/components/onboarding/PracticeDrawingSlide';
 import ReadySlide from '@/components/onboarding/ReadySlide';
 import WelcomeSlide from '@/components/onboarding/WelcomeSlide';
 import { markOnboardingCompleted } from '@/lib/onboarding-prefs';
+import { trackLinkrunnerEvent } from '@/lib/linkrunner';
 import { trackEvent } from '@/lib/rybbit';
 
 export default function Onboarding() {
@@ -25,6 +26,7 @@ export default function Onboarding() {
       const artCategory = selectedCategory.current;
       await markOnboardingCompleted(artCategory ? { artCategory } : undefined);
       trackEvent('onboarding_completed', { art_category: artCategory ?? null });
+      trackLinkrunnerEvent('tutorial_complete');
     } catch (error) {
       console.error('[onboarding] Could not save completion', error);
       finishing.current = false;

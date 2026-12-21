@@ -87,4 +87,13 @@ export function trackClick(name: string, properties?: RybbitEventProperties) {
   trackEvent(toClickEventName(name), properties);
 }
 
+/** The id Rybbit tags every event with, so other tools (Linkrunner) can use the same one. */
+export async function getRybbitAnonymousId(): Promise<string | null> {
+  if (!await initRybbit()) return null;
+  const userId = rybbit.getUserId();
+  if (userId) return userId;
+  const siteId = RYBBIT_CONFIG?.siteId;
+  return siteId ? AsyncStorage.getItem(`@rybbit:${siteId}:anonymous-id`) : null;
+}
+
 export { rybbit };

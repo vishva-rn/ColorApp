@@ -3,6 +3,8 @@ PODS:
   - Clarity (4.1.2)
   - EASClient (55.0.5):
     - ExpoModulesCore
+  - EXApplication (55.0.19):
+    - ExpoModulesCore
   - EXConstants (55.0.17):
     - ExpoModulesCore
   - EXJSONUtils (55.0.2)
@@ -95,6 +97,8 @@ PODS:
     - React-Core
     - React-runtimescheduler
     - ReactCommon
+  - ExpoNotifications (55.0.27):
+    - ExpoModulesCore
   - ExpoRouter (55.0.18):
     - ExpoModulesCore
     - RNScreens
@@ -144,7 +148,28 @@ PODS:
   - FBLazyVector (0.83.2)
   - Google-Mobile-Ads-SDK (13.6.0):
     - GoogleUserMessagingPlatform (>= 1.1)
+  - GoogleAdsOnDeviceConversion (3.7.0):
+    - GoogleUtilities/Environment (~> 8.1)
+    - GoogleUtilities/Logger (~> 8.1)
+    - GoogleUtilities/Network (~> 8.1)
+    - nanopb (~> 3.30910.0)
   - GoogleUserMessagingPlatform (3.1.0)
+  - GoogleUtilities/Environment (8.1.5):
+    - GoogleUtilities/Privacy
+  - GoogleUtilities/Logger (8.1.5):
+    - GoogleUtilities/Environment
+    - GoogleUtilities/Privacy
+  - GoogleUtilities/Network (8.1.5):
+    - GoogleUtilities/Logger
+    - "GoogleUtilities/NSData+zlib"
+    - GoogleUtilities/Privacy
+    - GoogleUtilities/Reachability
+  - "GoogleUtilities/NSData+zlib (8.1.5)":
+    - GoogleUtilities/Privacy
+  - GoogleUtilities/Privacy (8.1.5)
+  - GoogleUtilities/Reachability (8.1.5):
+    - GoogleUtilities/Logger
+    - GoogleUtilities/Privacy
   - hermes-engine (0.14.1):
     - hermes-engine/Pre-built (= 0.14.1)
   - hermes-engine/Pre-built (0.14.1)
@@ -165,6 +190,13 @@ PODS:
   - libwebp/sharpyuv (1.5.0)
   - libwebp/webp (1.5.0):
     - libwebp/sharpyuv
+  - LinkrunnerSDK (4.3.2):
+    - React
+  - nanopb (3.30910.0):
+    - nanopb/decode (= 3.30910.0)
+    - nanopb/encode (= 3.30910.0)
+  - nanopb/decode (3.30910.0)
+  - nanopb/encode (3.30910.0)
   - PurchasesHybridCommon (17.55.2):
     - RevenueCat (= 5.67.1)
   - RCTDeprecation (0.83.2)
@@ -2436,6 +2468,7 @@ PODS:
 
 DEPENDENCIES:
   - EASClient (from `../node_modules/expo-eas-client/ios`)
+  - EXApplication (from `../node_modules/expo-application/ios`)
   - EXConstants (from `../node_modules/expo-constants/ios`)
   - EXJSONUtils (from `../node_modules/expo-json-utils/ios`)
   - EXManifests (from `../node_modules/expo-manifests/ios`)
@@ -2455,6 +2488,7 @@ DEPENDENCIES:
   - ExpoMediaLibrary (from `../node_modules/expo-media-library/ios`)
   - ExpoModulesCore (from `../node_modules/expo-modules-core`)
   - ExpoModulesJSI (from `../node_modules/expo-modules-core`)
+  - ExpoNotifications (from `../node_modules/expo-notifications/ios`)
   - ExpoRouter (from `../node_modules/expo-router/ios`)
   - ExpoSharing (from `../node_modules/expo-sharing/ios`)
   - ExpoSplashScreen (from `../node_modules/expo-splash-screen/ios`)
@@ -2466,7 +2500,9 @@ DEPENDENCIES:
   - EXUpdates (from `../node_modules/expo-updates/ios`)
   - EXUpdatesInterface (from `../node_modules/expo-updates-interface/ios`)
   - FBLazyVector (from `../node_modules/react-native/Libraries/FBLazyVector`)
+  - GoogleAdsOnDeviceConversion
   - hermes-engine (from `../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
+  - LinkrunnerSDK (from `../node_modules/rn-linkrunner`)
   - RCTDeprecation (from `../node_modules/react-native/ReactApple/Libraries/RCTFoundation/RCTDeprecation`)
   - RCTRequired (from `../node_modules/react-native/Libraries/Required`)
   - RCTSwiftUI (from `../node_modules/react-native/ReactApple/RCTSwiftUI`)
@@ -2561,10 +2597,13 @@ SPEC REPOS:
     - AppLovinSDK
     - Clarity
     - Google-Mobile-Ads-SDK
+    - GoogleAdsOnDeviceConversion
     - GoogleUserMessagingPlatform
+    - GoogleUtilities
     - libavif
     - libdav1d
     - libwebp
+    - nanopb
     - PurchasesHybridCommon
     - ReachabilitySwift
     - RevenueCat
@@ -2576,6 +2615,8 @@ SPEC REPOS:
 EXTERNAL SOURCES:
   EASClient:
     :path: "../node_modules/expo-eas-client/ios"
+  EXApplication:
+    :path: "../node_modules/expo-application/ios"
   EXConstants:
     :path: "../node_modules/expo-constants/ios"
   EXJSONUtils:
@@ -2614,6 +2655,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-modules-core"
   ExpoModulesJSI:
     :path: "../node_modules/expo-modules-core"
+  ExpoNotifications:
+    :path: "../node_modules/expo-notifications/ios"
   ExpoRouter:
     :path: "../node_modules/expo-router/ios"
   ExpoSharing:
@@ -2639,6 +2682,8 @@ EXTERNAL SOURCES:
   hermes-engine:
     :podspec: "../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec"
     :tag: hermes-v0.14.1
+  LinkrunnerSDK:
+    :path: "../node_modules/rn-linkrunner"
   RCTDeprecation:
     :path: "../node_modules/react-native/ReactApple/Libraries/RCTFoundation/RCTDeprecation"
   RCTRequired:
@@ -2818,6 +2863,7 @@ SPEC CHECKSUMS:
   AppLovinSDK: f3da9503e8193d8c4badc1a9965d73a0779812fa
   Clarity: 68cc73d4473766eefbc57312ac1cf88bd90982fd
   EASClient: 8077eb9af46cc7ad3ad216cec12d2bf5763cca13
+  EXApplication: 91436e68f46d5c6c830777300acaf833c7c7a496
   EXConstants: 49a092f564eb895b79ab416f53ba54f7e6935197
   EXJSONUtils: 04bc3807d351331a5fe154ce1da596ec15d99169
   EXManifests: 27858813d89bcbd8a13c93170a2aa784f3f6b2f5
@@ -2837,6 +2883,7 @@ SPEC CHECKSUMS:
   ExpoMediaLibrary: 658ee8b61eefe232ec65fc45e9b31b3e4e95f4d9
   ExpoModulesCore: 327bd777a43f97d1b33f37a88d071bf977c697fc
   ExpoModulesJSI: 20bf63d1796a4b104eb339ca56bd7ed7cb77017e
+  ExpoNotifications: 6d4f3cf4eda7a7bab49f11aacc1687ed5a0f17a2
   ExpoRouter: d606824355c288ac18492641c326b571a16762de
   ExpoSharing: 5815b9ca5edf0d200adf2a9d9e703de2bf3aec08
   ExpoSplashScreen: b7c56a0ae848fb5e34c6217255a5ac211ffa261a
@@ -2849,11 +2896,15 @@ SPEC CHECKSUMS:
   EXUpdatesInterface: 4c11f4d1594526258f14d09817dc407acbf24e3b
   FBLazyVector: 32e9ed0301d0fcbc1b2b341dd7fcbf291f51eb83
   Google-Mobile-Ads-SDK: 6e501ace4af8d63e967bd45497c8b2b05821163d
+  GoogleAdsOnDeviceConversion: 41f168313b305040f4af27093d3c0af5ba46a9a3
   GoogleUserMessagingPlatform: befe603da6501006420c206222acd449bba45a9c
+  GoogleUtilities: 7dc09b3fa9ecb5c2298b952313d14628b61b9da3
   hermes-engine: 11f03c5f90ca18f877a3d501b2902a00225ff0ce
   libavif: 5f8e715bea24debec477006f21ef9e95432e254d
   libdav1d: 23581a4d8ec811ff171ed5e2e05cd27bad64c39f
   libwebp: 02b23773aedb6ff1fd38cec7a77b81414c6842a8
+  LinkrunnerSDK: 6b3b4d63ddd3d6076cb08a566a63f9f81ef28b51
+  nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
   PurchasesHybridCommon: 83c0727d99136975a5bcb20854fb65eff9f45d7e
   RCTDeprecation: a522c536d2c7be8f518dd834883cf6dce1d4f545
   RCTRequired: 44337def23abb244c025e9e7ab58f9cd3d63ec7d
@@ -2949,6 +3000,6 @@ SPEC CHECKSUMS:
   SDWebImageWebPCoder: e38c0a70396191361d60c092933e22c20d5b1380
   Yoga: dd994d8c85dca5cc9b10f5df8c01f9ef1d0da191
 
-PODFILE CHECKSUM: 8f97985b074f9ee1473b0904446f915d289a3fcd
+PODFILE CHECKSUM: 84b29e746b40eea4f61bdacb88fc39cf06721179
 
 COCOAPODS: 1.16.2

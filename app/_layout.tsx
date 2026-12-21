@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import '../global.css';
 
+import AdLoadingOverlay from '@/components/ad-loading-overlay';
 import NoInternetScreen from '@/components/no-internet-screen';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { InternetConnectionContext, useNetworkConnectivity } from '@/hooks/use-network-connectivity';
@@ -12,6 +13,7 @@ import { flushCatalogCompletions, hasCachedCatalog, refreshColorCatalog } from '
 import { checkDataVersion } from '@/lib/data-cache';
 import { initRybbit, trackScreen } from '@/lib/rybbit';
 import { trackInstallAttribution } from '@/lib/install-attribution';
+import { watchGoogleAdsAttribution } from '@/lib/linkrunner';
 import * as Clarity from "@microsoft/react-native-clarity";
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -67,6 +69,8 @@ export default function RootLayout() {
   useEffect(() => {
     if (pathname) void trackScreen(pathname);
   }, [pathname]);
+  // Linkrunner + Google Ads -> Rybbit: one install_attribution_google event per install (no-op without a token).
+  useEffect(() => watchGoogleAdsAttribution(), []);
 
   const [loaded, error] = useFonts({
     'Poppins-Regular': require('../assets/fonts/Poppins-Regular.ttf'),
@@ -140,6 +144,7 @@ export default function RootLayout() {
               <NoInternetScreen onTryAgain={refreshConnectivity} />
             </View>
           )}
+          <AdLoadingOverlay />
         </ThemeProvider>
       </InternetConnectionContext.Provider>
     </GestureHandlerRootView>

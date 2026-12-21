@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,6 +23,7 @@ import { loadHintsRemaining, loadProgress, saveProgress, spendDrawingHint } from
 import { getCachedDrawing, useCatalogDrawing } from '@/lib/catalog-drawing';
 import { getDrawingPreview } from '@/lib/drawing-preview';
 import { decideCompletionAds, maybeShowInterstitial, showHintReward } from '@/lib/ads';
+import { trackLinkrunnerEvent } from '@/lib/linkrunner';
 import { trackClick, trackEvent } from '@/lib/rybbit';
 import { nextStoryChapter, useDrawingStory } from '@/lib/drawing-stories';
 
@@ -270,6 +271,7 @@ function Coloring({ art, savedRegions, challengeDate, storyId }: { art: NumberAr
         duration_seconds: Math.round((date.getTime() - openedAt) / 1000),
         resumed: savedRegions.length > 0,
       });
+      trackLinkrunnerEvent('level_complete', { level_id: String(art.id) });
     }
     setNotice('');
     if (id === hint) setHint(undefined);
@@ -393,7 +395,9 @@ function Coloring({ art, savedRegions, challengeDate, storyId }: { art: NumberAr
             }}
             style={[s.icon, s.hintButton, hintDisabled && s.hintDisabled]}
           >
-            <Ionicons name={hint ? 'bulb' : 'bulb-outline'} size={23} color="#5C431B" />
+            {requestingReward
+              ? <ActivityIndicator size="small" color="#5C431B" />
+              : <Ionicons name={hint ? 'bulb' : 'bulb-outline'} size={23} color="#5C431B" />}
             <Text style={[s.hintCount, needsRewardAd && s.adsBadge]}>{needsRewardAd ? 'Ads' : hintsRemaining}</Text>
           </Pressable>
         </View>

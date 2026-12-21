@@ -3,6 +3,7 @@ import { AppState, Platform, TurboModuleRegistry } from 'react-native';
 import type { AdDisplayFailedInfo, AdLoadFailedInfo } from 'react-native-applovin-max';
 import type { DrawingAdPlacement } from './drawing-ad-mode';
 import type { AdUnits } from './ad-settings';
+import { beginAdLoader } from './ad-loader';
 import { trackEvent } from './rybbit';
 
 type MaxSdk = typeof import('react-native-applovin-max');
@@ -11,7 +12,8 @@ type Placement = 'drawing_open' | 'drawing_complete' | 'drawing_complete_back' |
 const APPLOVIN_SDK_KEY = 'W47oV8VE8nU_o-1oBwWB00-8zeTa7o4nJ6nhx9zSIou8leIb3t0r02NJgHiVZaaVdQ7z1JN2qWG0zTuhPVxU-S';
 const OPENS_PER_AD = 3;
 const INTERSTITIAL_COOLDOWN_MS = 120_000;
-const LOAD_RETRY_MS = 30_000;
+const INTERSTITIAL_LOAD_WAIT_MS = 6_000;
+const REWARD_LOAD_WAIT_MS = 10_000;
 let ready: { sdk: MaxSdk; units: AdUnits } | null = null;
 let initialization: Promise<void> | undefined;
 let drawingOpens = 0;
@@ -54,10 +56,36 @@ export function useMaxAds() {
 
 function preloadFullscreen(format: 'interstitial' | 'rewarded', max: MaxSdk, adUnitId: string) {
   const ad = format === 'interstitial' ? max.InterstitialAd : max.RewardedAd;
-  return (reason: 'startup' | 'retry' | 'after show') => {
+  return (reason: 'on demand') => {
     logMaxAds(`${format} preload requested`, { adUnitId, reason });
     ad.loadAd(adUnitId);
   };
+}
+
+/** Not loaded yet? Request it now and poll (bounded) while a loader shows; resolves to whether it can be shown. */
+async function ensureMaxAdReady(
+  format: 'interstitial' | 'rewarded',
+  isReady: () => Promise<boolean>,
+  load: () => void,
+  waitMs: number,
+  loader: boolean,
+): Promise<boolean> {
+  let ok = await isReady();
+  logMaxAds(`${format} readiness checked`, { ready: ok });
+  if (ok) return true;
+  const endLoader = loader ? beginAdLoader() : undefined;
+  try {
+    load();
+    const deadline = Date.now() + waitMs;
+    while (!ok && Date.now() < deadline && AppState.currentState === 'active') {
+      await new Promise<void>((resolve) => setTimeout(resolve, 300));
+      ok = await isReady();
+    }
+    logMaxAds(`${format} on-demand load finished`, { ready: ok });
+    return ok;
+  } finally {
+    endLoader?.();
+  }
 }
 
 export function initializeMaxAds(units: AdUnits) {
@@ -81,16 +109,14 @@ export function initializeMaxAds(units: AdUnits) {
       ['interstitial', max.InterstitialAd, interstitial],
       ['rewarded', max.RewardedAd, rewarded],
     ] as const) {
-      const load = preloadFullscreen(format, max, id);
+      // No startup preload and no reload after a show: the ad is requested on demand (ensureMaxAdReady).
       ad.addAdLoadedEventListener(({ adUnitId, networkName }) => {
         if (adUnitId === id) logMaxAds(`${format} ready`, { adUnitId, networkName });
       });
       ad.addAdLoadFailedEventListener((error) => {
         if (error.adUnitId !== id) return;
         logMaxAdFailure(format, 'load failed', error);
-        setTimeout(() => load('retry'), LOAD_RETRY_MS);
       });
-      load('startup');
     }
     ready = { sdk: max, units };
     notifyListeners();
@@ -125,8 +151,7 @@ export async function maybeShowInterstitial(placement: Placement): Promise<boole
   const reload = preloadFullscreen('interstitial', sdk, id);
   fullscreenBusy = true;
   try {
-    const ready = await InterstitialAd.isAdReady(id);
-    logMaxAds('interstitial readiness checked', { adUnitId: id, placement, ready });
+    const ready = await ensureMaxAdReady('interstitial', () => InterstitialAd.isAdReady(id), () => reload('on demand'), INTERSTITIAL_LOAD_WAIT_MS, placement !== 'drawing_open');
     if (!ready || AppState.currentState !== 'active') return false;
     await new Promise<void>((resolve) => {
       function finish() {
@@ -135,7 +160,6 @@ export async function maybeShowInterstitial(placement: Placement): Promise<boole
         InterstitialAd.removeAdHiddenEventListener();
         InterstitialAd.removeAdFailedToDisplayEventListener();
         resolve();
-        reload('after show');
       }
 
       const startTimer = setTimeout(() => {
@@ -183,8 +207,7 @@ export async function showHintReward(placement = 'extra_hint'): Promise<'earned'
   const reload = preloadFullscreen('rewarded', sdk, id);
   fullscreenBusy = true;
   try {
-    const ready = await RewardedAd.isAdReady(id);
-    logMaxAds('rewarded readiness checked', { adUnitId: id, ready });
+    const ready = await ensureMaxAdReady('rewarded', () => RewardedAd.isAdReady(id), () => reload('on demand'), REWARD_LOAD_WAIT_MS, true);
     if (!ready || AppState.currentState !== 'active') return 'unavailable';
     return await new Promise((resolve) => {
       let earned = false;
@@ -196,7 +219,6 @@ export async function showHintReward(placement = 'extra_hint'): Promise<'earned'
         RewardedAd.removeAdFailedToDisplayEventListener();
         logMaxAds('rewarded finished', { result });
         resolve(result);
-        reload('after show');
       }
 
       const startTimer = setTimeout(() => {
